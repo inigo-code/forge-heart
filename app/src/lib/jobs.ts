@@ -19,15 +19,63 @@ type Jobs = {
 export const jobs = store<Jobs>({ list: [], read: false, now: null, shown: null });
 
 export const busy = (j: Job) => j.state === 'queued' || j.state === 'working';
+const STATES = new Set<Job['state']>(['queued', 'working', 'done', 'failed', 'stopped']);
+const PROBLEMS = new Set<NonNullable<Job['problem']>>(['memory', 'missing', 'lost', 'interrupted', 'picture', 'adults-only', 'unknown']);
+const positive = (value: unknown, fallback = 0) => Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : fallback;
+
+/** Older helpers and interrupted saves can leave partial job objects. Normalize at the boundary so list, image and queue screens never crash. */
+export function normaliseJob(raw: unknown): Job | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const value = raw as Partial<Job> & Record<string, unknown>;
+  if (!value.id || typeof value.id !== 'string') return null;
+  const kind: Job['kind'] = value.kind === 'img2img' || value.kind === 'extras' ? value.kind : 'txt2img';
+  const state = STATES.has(value.state as Job['state']) ? value.state as Job['state'] : 'done';
+  const images = Array.isArray(value.images) ? value.images.flatMap((image) => {
+    if (!image || typeof image !== 'object') return [];
+    const item = image as Record<string, unknown>;
+    if (typeof item.key !== 'string' || !item.key) return [];
+    return [{
+      key: item.key,
+      ...(typeof item.name === 'string' ? { name: item.name } : {}),
+      width: positive(item.width),
+      height: positive(item.height),
+      info: typeof item.info === 'string' ? item.info : '',
+      ...(item.took != null ? { took: positive(item.took) } : {}),
+      ...(typeof item.fav === 'boolean' ? { fav: item.fav } : {}),
+    }];
+  }) : [];
+  const problem = PROBLEMS.has(value.problem as NonNullable<Job['problem']>) ? value.problem as Job['problem'] : undefined;
+  const by = value.by && typeof value.by === 'object' && typeof (value.by as Record<string, unknown>).id === 'string'
+    ? { id: String((value.by as Record<string, unknown>).id), name: String((value.by as Record<string, unknown>).name ?? 'Another device') }
+    : null;
+  return {
+    id: value.id,
+    kind,
+    state,
+    made: positive(value.made),
+    ...(value.started != null ? { started: positive(value.started) } : {}),
+    ...(value.ended != null ? { ended: positive(value.ended) } : {}),
+    images,
+    prompt: typeof value.prompt === 'string' ? value.prompt : String(value.prompt ?? ''),
+    width: value.width == null ? null : positive(value.width),
+    height: value.height == null ? null : positive(value.height),
+    count: Math.max(1, positive(value.count, 1)),
+    ...(typeof value.hires === 'boolean' ? { hires: value.hires } : {}),
+    by,
+    ...(problem ? { problem } : {}),
+  };
+}
+
 const seen = new Map<string, Job['state']>();
 /** Which list this is. The PC gives it a new name each time something in it changes, so an unchanged one isn't sent again. */
 let edition = '';
 
 export async function readJobs() {
   const got = await ask<Job[] | { rev: string; list?: Job[] }>(`/fh/jobs?rev=${encodeURIComponent(edition)}`);
-  const list = Array.isArray(got) ? got : got.list; // a PC with an older version sends the list alone
+  const raw = Array.isArray(got) ? got : got.list; // a PC with an older version sends the list alone
   if (!Array.isArray(got)) edition = got.rev;
-  if (!list) return;
+  if (!Array.isArray(raw)) return;
+  const list = raw.map(normaliseJob).filter((job): job is Job => !!job);
   for (const j of list) {
     const before = seen.get(j.id);
     if (before && (before === 'queued' || before === 'working') && (j.state === 'done' || j.state === 'failed')) done(j.state === 'done');
@@ -78,10 +126,11 @@ export function useJobs() {
 let kick = () => {};
 export const lookNow = () => kick();
 
-export function added(list: Job[]) {
-  if (!list.length) return;
-  jobs.set((s) => ({ list: [...[...list].reverse(), ...s.list.filter((j) => !list.some((n) => n.id === j.id))], shown: list[0]!.id }));
-  list.forEach((j) => seen.set(j.id, j.state));
+export function added(list: unknown[]) {
+  const clean = list.map(normaliseJob).filter((job): job is Job => !!job);
+  if (!clean.length) return;
+  jobs.set((s) => ({ list: [...[...clean].reverse(), ...s.list.filter((j) => !clean.some((n) => n.id === j.id))], shown: clean[0]!.id }));
+  clean.forEach((j) => seen.set(j.id, j.state));
   edition = '';
   kick();
 }

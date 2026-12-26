@@ -18,6 +18,21 @@ class Forge:
         return True
 
 
+def test_old_and_partial_queue_records_are_cleaned(tmp_path):
+    (tmp_path / "jobs.json").write_text(json.dumps([
+        None,
+        {"state": "queued"},
+        {"id": "partial", "state": "future", "images": [None, {}, {"key": "p1"}], "made": "bad", "prompt": None, "count": "bad"},
+    ]))
+    jobs = Jobs(SimpleNamespace(data=tmp_path, settings={}), Forge(), Pictures(), [])
+    assert len(jobs.jobs) == 1
+    assert jobs.jobs[0]["state"] == "done"
+    assert jobs.jobs[0]["kind"] == "txt2img"
+    assert jobs.jobs[0]["prompt"] == ""
+    assert jobs.jobs[0]["count"] == 1
+    assert jobs.jobs[0]["images"] == [{"key": "p1"}]
+
+
 def test_a_broken_job_leaves_the_queue_running(tmp_path, monkeypatch):
     async def go():
         jobs = Jobs(SimpleNamespace(data=tmp_path, settings={}), Forge(), Pictures(), [])

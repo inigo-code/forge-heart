@@ -24,6 +24,37 @@ from .store import Store, read_json, write_json
 
 KEEP = 60
 EXT = {"PNG": "png", "JPEG": "jpg", "WEBP": "webp", "GIF": "gif", "AVIF": "avif"}
+STATES = {"queued", "working", "done", "failed", "stopped"}
+PROBLEMS = {"memory", "missing", "lost", "interrupted", "picture", "unknown"}
+
+
+def clean_job(raw: object) -> dict | None:
+    """Keep old or interrupted queue files renderable on both clients."""
+    def number(value: object, default: int = 0) -> int:
+        try:
+            return int(value)  # type: ignore[arg-type]
+        except (TypeError, ValueError, OverflowError):
+            return default
+
+    if not isinstance(raw, dict) or not isinstance(raw.get("id"), str) or not raw["id"]:
+        return None
+    state = raw.get("state") if raw.get("state") in STATES else "done"
+    images = [i for i in raw.get("images", []) if isinstance(i, dict) and isinstance(i.get("key"), str) and i["key"]] if isinstance(raw.get("images"), list) else []
+    out = {
+        **raw,
+        "id": raw["id"],
+        "kind": raw.get("kind") if raw.get("kind") in ("txt2img", "img2img", "extras") else "txt2img",
+        "state": state,
+        "made": number(raw.get("made")),
+        "images": images,
+        "prompt": str(raw.get("prompt") or ""),
+        "width": raw.get("width") if isinstance(raw.get("width"), (int, float)) else None,
+        "height": raw.get("height") if isinstance(raw.get("height"), (int, float)) else None,
+        "count": max(1, number(raw.get("count"), 1)),
+    }
+    if out.get("problem") not in PROBLEMS:
+        out.pop("problem", None)
+    return out
 
 
 def same(payload: dict) -> dict:
@@ -39,7 +70,8 @@ class Jobs:
         self.store, self.forge, self.pictures, self.addons = store, forge, pictures, addons
         self.dir = store.data / "results"
         self.dir.mkdir(exist_ok=True)
-        self.jobs: list[dict] = read_json(store.data / "jobs.json", [])
+        raw = read_json(store.data / "jobs.json", [])
+        self.jobs: list[dict] = [j for item in (raw if isinstance(raw, list) else []) if (j := clean_job(item))]
         for j in self.jobs:
             if j["state"] in ("queued", "working"):
                 j.update(state="failed", problem="interrupted")

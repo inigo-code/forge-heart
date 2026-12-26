@@ -17,6 +17,7 @@ const WORDS: Record<string, string> = {
   'not-a-picture': 'That file isn’t a picture Forge can read.',
   'no-picture': 'Choose a picture first.',
   'no-info': 'There are no settings saved in that picture.',
+  'adults-only': 'Choose an adult character for that Inigo scene, or use an everyday scene.',
 };
 export const FAILED = 'That didn’t work. Try again.';
 
@@ -28,6 +29,7 @@ export const JOB: Record<NonNullable<Job['problem']>, [string, string]> = {
   lost: ['Forge stopped partway', 'Start it again on the Forge tab, then try once more.'],
   interrupted: ['Your PC restarted before this one', 'Send it again when you’re ready.'],
   picture: ['The picture to work from is gone', 'Choose it again. Pictures from your phone are kept on the PC for three days.'],
+  'adults-only': ['Choose an adult character', 'Revealing Inigo scenes are limited to characters on the adult allow-list. Choose another character or use an everyday scene.'],
   unknown: ['Forge couldn’t make this one', 'Change a setting and try again. The PC keeps the details in Forge’s own window.'],
 };
 

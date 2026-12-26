@@ -1,4 +1,5 @@
+import { inigo } from './inigo';
 import type { Addon } from './types';
 
-/** The base app: no screens made for one particular extension. */
-export const ADDONS: Addon[] = [];
+/** Public Inigo Prompt add-on with the adults-only guard in the helper and packed extension. */
+export const ADDONS: Addon[] = [inigo];

@@ -1,0 +1,63 @@
+#inigo_acc_txt2img,
+#inigo_acc_img2img {
+  margin-top: 0.4em;
+}
+
+.inigo-sync,
+[id^="inigo_sync_pos_"],
+[id^="inigo_sync_neg_"] {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  clip-path: inset(50%) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+/* Gradio 4 often ignores Group/Row visible=False — hide NSFW chrome in SFW. */
+#inigo_acc_txt2img.inigo-mode-sfw [id^="inigo_nsfw"],
+#inigo_acc_img2img.inigo-mode-sfw [id^="inigo_nsfw"],
+#inigo_acc_txt2img.inigo-mode-sfw [id^="inigo_scen_"],
+#inigo_acc_img2img.inigo-mode-sfw [id^="inigo_scen_"],
+#inigo_acc_txt2img.inigo-mode-sfw [id^="inigo_act_"],
+#inigo_acc_img2img.inigo-mode-sfw [id^="inigo_act_"],
+#inigo_acc_txt2img.inigo-mode-sfw [id^="inigo_npos_"],
+#inigo_acc_img2img.inigo-mode-sfw [id^="inigo_npos_"],
+#inigo_acc_txt2img.inigo-mode-sfw [id^="inigo_fluid_"],
+#inigo_acc_img2img.inigo-mode-sfw [id^="inigo_fluid_"],
+#inigo_acc_txt2img.inigo-mode-sfw [id^="inigo_toy_"],
+#inigo_acc_img2img.inigo-mode-sfw [id^="inigo_toy_"],
+#inigo_acc_txt2img.inigo-mode-sfw [id^="inigo_bdsm_"],
+#inigo_acc_img2img.inigo-mode-sfw [id^="inigo_bdsm_"],
+#inigo_acc_txt2img.inigo-mode-sfw [id^="inigo_nude_"],
+#inigo_acc_img2img.inigo-mode-sfw [id^="inigo_nude_"] {
+  display: none !important;
+}
+
+#inigo_status_txt2img,
+#inigo_status_img2img {
+  margin: 0.15em 0 0.35em !important;
+}
+.inigo-status {
+  margin: 0 !important;
+  padding: 0.25em 0 !important;
+  font-size: 12px !important;
+  opacity: 0.85;
+  line-height: 1.35;
+}
+
+.inigo-how p,
+.inigo-note {
+  margin: 0.1em 0 0.35em !important;
+  font-size: 13px !important;
+  line-height: 1.4;
+  opacity: 0.9;
+}
+
+.inigo-how p + p {
+  margin-top: 0.15em !important;
+}

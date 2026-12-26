@@ -37,11 +37,12 @@ const HERE: Record<string, string> = {
   tuning: 'The speed check is using Forge. Wait for it, or stop it under Tune for this PC.',
   making: 'Wait for the pictures being made, or stop them first.',
   'not-ours': 'Only a Forge that was installed from here can be removed from here.',
+  'adults-only': JOB['adults-only'][1],
   'only-here': 'That can only be done on the PC itself.',
 };
 /** Some of what the helper does needs the internet, and then "offline" means that instead. */
 export const say = (e: unknown, net = false): string => (e instanceof Problem ? (HERE[net && e.code === 'offline' ? 'no-net' : e.code] ?? sayPhone(e)) : sayPhone(e));
-export const jobProblem = (p?: keyof typeof JOB): [string, string] => (p === 'interrupted' ? ['Interrupted', 'The PC restarted before this one was made. Send it again when you’re ready.'] : p === 'lost' ? ['Forge stopped partway', 'Start it again, then try once more.'] : p === 'memory' ? ['Out of graphics memory', 'Try a smaller size or fewer pictures at once, or free the memory on the Forge page.'] : p === 'missing' ? ['Something it needs is missing', 'A model or an upscaler it names isn’t on this PC. Choose another and try again.'] : p === 'picture' ? ['The picture to work from is gone', 'Choose it again, then try once more.'] : ['Forge couldn’t make this one', 'Change a setting and try again.']);
+export const jobProblem = (p?: keyof typeof JOB): [string, string] => (p === 'interrupted' ? ['Interrupted', 'The PC restarted before this one was made. Send it again when you’re ready.'] : p === 'lost' ? ['Forge stopped partway', 'Start it again, then try once more.'] : p === 'memory' ? ['Out of graphics memory', 'Try a smaller size or fewer pictures at once, or free the memory on the Forge page.'] : p === 'missing' ? ['Something it needs is missing', 'A model or an upscaler it names isn’t on this PC. Choose another and try again.'] : p === 'adults-only' ? JOB[p] : p === 'picture' ? ['The picture to work from is gone', 'Choose it again, then try once more.'] : ['Forge couldn’t make this one', 'Change a setting and try again.']);
 
 type Ask = { title: string; text?: ReactNode; yes: string; no?: string; danger?: boolean; onYes: () => void; onNo?: () => void };
 const now = store<{ told: { n: number; text: string; act?: string; on?: () => void } | null; ask: Ask | null }>({ told: null, ask: null });

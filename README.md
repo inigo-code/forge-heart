@@ -2,13 +2,18 @@
 
 Forge Heart is an open-source companion for a local Forge Neo installation. It provides an Android app, a focused Windows app and a small Windows helper so you can create, queue and inspect Forge jobs without opening the full desktop page for every task.
 
-The public repository and public releases contain the base app only. Project-specific private add-ons and signing credentials are not included.
+![Forge Heart on Android](docs/screenshots/android-make.webp)
+
+![Forge Heart on Windows](docs/screenshots/windows-make.webp)
+
+The public repository and releases include the base app plus Inigo Prompt. The prompt add-on enforces an adults-only allow-list for revealing scenes. Signing credentials and personal runtime data are not included.
 
 ## Highlights
 
 - Android and Windows 11 apps
 - txt2img, img2img and upscale jobs
 - Hires. fix, Refiner, ControlNet, ADetailer and Forge extension controls
+- Inigo Prompt, with revealing scenes restricted to an adult character allow-list
 - Persistent queue and live progress
 - Prompt, model and picture browsing
 - Paired-device access over home Wi-Fi or Tailscale
@@ -32,6 +37,7 @@ Optional services, including Civitai, are used only when you choose them and sup
 - `pc/` — React / Vite Windows client page
 - `helper/` — Python helper, queue, pairing, settings and installer integration
 - `tools/` — build and packaging scripts
+- `helper/forge_heart/addons/` — Inigo Prompt and its adults-only safeguard
 
 ## Development
 

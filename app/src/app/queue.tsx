@@ -1,5 +1,6 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
+import type { ErrorBoundaryProps } from 'expo-router';
 import { FlatList, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -10,7 +11,7 @@ import type { Job } from '@/lib/types';
 import { JOB, ago, many } from '@/lib/words';
 import { Heat } from '@/ui/make/heat';
 import { Prompt } from '@/ui/make/prompt';
-import { Empty, IconButton, Page, Press, T, Top, Wait } from '@/ui/parts';
+import { Button, Empty, IconButton, Page, Press, T, Top, Wait } from '@/ui/parts';
 import { confirm, tellProblem } from '@/ui/say';
 import { GUTTER, useC } from '@/ui/theme';
 
@@ -18,6 +19,18 @@ const show = (j: Job) => {
   jobs.set({ shown: j.id });
   router.dismissTo('/');
 };
+
+export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+  return (
+    <Page>
+      <Top title="Queue" />
+      <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: GUTTER }}>
+        <Empty title="The queue didn’t open" text="Your queued jobs are still on the PC. Try opening it again." />
+        <Button label="Try again" onPress={() => void retry()} />
+      </View>
+    </Page>
+  );
+}
 
 /** What's being made, what's waiting, and what's done. The PC keeps it all, so it's the same after the app was closed. */
 export default function Queue() {

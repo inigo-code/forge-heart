@@ -56,7 +56,7 @@ export type Job = {
   hires?: boolean;
   /** The phone, or this PC, that sent it. */
   by?: { id: string; name: string } | null;
-  problem?: 'memory' | 'missing' | 'lost' | 'interrupted' | 'picture' | 'unknown';
+  problem?: 'memory' | 'missing' | 'lost' | 'interrupted' | 'picture' | 'adults-only' | 'unknown';
 };
 export type Progress = { progress?: number; eta?: number | null; live_preview?: string | null; id_live_preview?: number; step?: number; steps?: number; round?: number; rounds?: number };
 

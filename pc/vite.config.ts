@@ -11,7 +11,7 @@ export default defineConfig({
     extensions: ['.web.ts', '.web.tsx', '.ts', '.tsx', '.mjs', '.js', '.json'],
     dedupe: ['react', 'react-dom'],
     alias: [
-      { find: '@/addons/list', replacement: at(process.env.FORGE_HEART_EDITION === 'public' ? './src/addons/none.ts' : './src/addons/list.ts') },
+      { find: '@/addons/list', replacement: at('./src/addons/list.ts') },
       { find: /^@\//, replacement: at('../app/src/') },
       { find: /^~\//, replacement: at('./src/') },
       { find: /^(react-native|expo-network|expo-haptics|expo-router)$/, replacement: at('./src/stubs.ts') },
