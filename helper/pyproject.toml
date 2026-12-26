@@ -1,6 +1,10 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "forge-heart-helper"
-version = "1.1.0"
+version = "1.3.2"
 description = "Lets the Forge Heart phone app drive Forge Neo on this PC"
 requires-python = ">=3.12,<3.14"
 dependencies = [
@@ -20,6 +24,10 @@ dev = [
     "pyinstaller==6.*",
     "pytest>=8",
 ]
+
+[tool.setuptools.packages.find]
+include = ["forge_heart*"]
+exclude = ["pack*", "tests*"]
 
 [tool.uv]
 package = false
