@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "target": "ES2023", "lib": ["ES2023", "DOM", "DOM.Iterable"], "module": "ESNext", "moduleResolution": "bundler", "moduleSuffixes": [".web", ""],
+    "jsx": "react-jsx", "strict": true, "noUncheckedIndexedAccess": true, "noEmit": true, "skipLibCheck": true, "types": [], "allowImportingTsExtensions": true,
+    "typeRoots": ["./node_modules/@types"],
+    "paths": {
+      "@/addons/list": ["./src/addons/list.ts"], "@/*": ["../app/src/*"], "~/*": ["./src/*"],
+      "react-native": ["./src/stubs.ts"], "expo-network": ["./src/stubs.ts"], "expo-haptics": ["./src/stubs.ts"], "expo-router": ["./src/stubs.ts"],
+      "react": ["./node_modules/@types/react"], "react/jsx-runtime": ["./node_modules/@types/react/jsx-runtime"], "react-dom/*": ["./node_modules/@types/react-dom/*"], "react-dom": ["./node_modules/@types/react-dom"]
+    }
+  },
+  "include": ["src"]
+}

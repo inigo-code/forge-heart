@@ -1,0 +1,123 @@
+import { Image } from 'expo-image';
+import { useIsFocused } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { BackHandler, ScrollView, View, useWindowDimensions } from 'react-native';
+
+import { go } from '@/lib/go';
+import { forgetJob, jobs } from '@/lib/jobs';
+import { readInfo } from '@/lib/infotext';
+import { make } from '@/lib/make';
+import { pictureOf } from '@/lib/pc';
+import { isFav, removed, stars, viewing } from '@/lib/pictures';
+import type { Job } from '@/lib/types';
+import { JOB, took } from '@/lib/words';
+import { Actions, keep, send, star, toImage, toUpscale } from '@/ui/actions';
+import { Button, Foot, Icon, Press, Scroll, T } from '@/ui/parts';
+import { GUTTER, useC } from '@/ui/theme';
+
+import { Heat } from './heat';
+import { Prompt } from './prompt';
+
+/** The picture taking shape, and then the picture. The prompt it came from stays underneath. */
+export function Work({ job, onAgain }: { job: Job; onAgain: () => void }) {
+  const c = useC();
+  const { width, height } = useWindowDimensions();
+  const preview = jobs.useValue((j) => (j.now?.id === job.id ? j.now.preview : null));
+  const starred = stars.useValue((s) => s.of);
+  const out = removed.useValue((r) => r.keys);
+  const [at, setAt] = useState(0);
+  const images = job.images.filter((i) => !out.has(i.key));
+  const shown = images[Math.min(at, images.length - 1)];
+  const going = job.state === 'queued' || job.state === 'working';
+  const w = shown?.width ?? job.width ?? 1024, h = shown?.height ?? job.height ?? 1024;
+  const tall = Math.min((width * h) / w, height * 0.55);
+  const info = shown?.info ? readInfo(shown.info).values : null;
+
+  useEffect(() => {
+    const seed = Number(info?.Seed);
+    if (Number.isInteger(seed) && seed >= 0 && make.get().lastSeed !== seed) make.set({ lastSeed: seed });
+  }, [info?.Seed]);
+
+  const back = () => jobs.set({ shown: null });
+  // Its last picture was deleted: nothing is left to look at here.
+  const gone = !going && job.images.length > 0 && !images.length;
+  useEffect(() => {
+    if (gone) jobs.set({ shown: null });
+  }, [gone]);
+  // The phone's own back button goes to the controls as well, not out of the app.
+  const front = useIsFocused();
+  useEffect(() => {
+    if (going || !front) return;
+    const b = BackHandler.addEventListener('hardwareBackPress', () => (jobs.set({ shown: null }), true));
+    return () => b.remove();
+  }, [going, front]);
+  const view = () => {
+    go('/picture', () => viewing.set({ items: images.map((i) => ({ ...i, at: job.ended })), at: Math.max(0, images.indexOf(shown!)), title: 'Just made', more: null, from: undefined }));
+  };
+  const problem = job.state === 'failed' ? JOB[job.problem ?? 'unknown'] : null;
+  const facts = [`${w} × ${h}`, info?.Steps ? `${info.Steps} steps` : null, info?.Sampler, info?.Seed ? `seed ${info.Seed}` : null, shown?.took ? took(shown.took) : job.started && job.ended ? took(job.ended - job.started) : null].filter(Boolean).join(', ');
+  return (
+    <>
+      <Scroll foot={20}>
+        {problem || job.state === 'stopped' ? (
+          images.length ? null : (
+            <View style={{ marginHorizontal: GUTTER, marginTop: 8, borderRadius: 14, backgroundColor: c.up, padding: 20, gap: 6 }}>
+              <T v="head">{problem ? problem[0] : 'Stopped'}</T>
+              <T v="body" color={c.mute}>{problem ? problem[1] : 'Nothing was kept from this one.'}</T>
+            </View>
+          )
+        ) : null}
+        {going || shown ? (
+          <Press disabled={going} still dim={0.9} onPress={view} accessibilityLabel={going ? 'The picture so far' : 'Open the picture'} style={{ height: tall, backgroundColor: c.low, alignItems: 'center', justifyContent: 'center' }}>
+            {shown && !going ? (
+              <Image source={pictureOf(shown.key, 1440)} placeholder={preview ? { uri: preview } : undefined} style={{ width: '100%', height: '100%' }} contentFit="contain" transition={180} />
+            ) : preview ? (
+              <Image source={{ uri: preview }} style={{ width: '100%', height: '100%' }} contentFit="contain" transition={0} cachePolicy="none" />
+            ) : (
+              <View style={{ alignItems: 'center', gap: 10 }}>
+                <Icon name="hammer" size={44} color={c.line} filled />
+              </View>
+            )}
+          </Press>
+        ) : null}
+        {images.length > 1 && !going ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: GUTTER, paddingTop: 10 }}>
+            {images.map((i, k) => (
+              <Press key={i.key} onPress={() => setAt(k)} accessibilityLabel={`Picture ${k + 1} of ${images.length}`} accessibilityState={{ selected: i === shown }} style={{ borderRadius: 9, borderWidth: 2.5, borderColor: i === shown ? c.act : 'transparent', padding: 2 }}>
+                <Image source={pictureOf(i.key, 240)} style={{ width: 62, height: 62, borderRadius: 5 }} contentFit="cover" />
+              </Press>
+            ))}
+          </ScrollView>
+        ) : null}
+        {shown && !going ? (
+          <Actions items={[
+            { icon: 'paint-brush', label: 'To Image', onPress: () => toImage(shown) },
+            { icon: 'frame-corners', label: 'Upscale', onPress: () => toUpscale(shown) },
+            { icon: 'star', filled: isFav(shown, { of: starred }), label: 'Favourite', onPress: () => star(shown) },
+            { icon: 'download-simple', label: 'Save', onPress: () => keep(shown) },
+            { icon: 'share-network', label: 'Share', onPress: () => send(shown) },
+          ]} />
+        ) : null}
+        {job.kind !== 'extras' ? (
+          <View style={{ paddingHorizontal: GUTTER, paddingTop: shown && !going ? 6 : 16, gap: 8 }}>
+            <Prompt text={(shown?.info ? readInfo(shown.info).prompt : '') || job.prompt} empty="No prompt" />
+            <T v="small">{facts}</T>
+          </View>
+        ) : <T v="small" style={{ paddingHorizontal: GUTTER, paddingTop: 14 }}>{facts}</T>}
+      </Scroll>
+      <Foot tabs plain>
+        <View style={{ gap: 10 }}>
+          {going ? <Heat job={job} /> : null}
+          {going ? (
+            <Button quiet label="Change the prompt meanwhile" icon="note-pencil" onPress={back} style={{ minHeight: 48 }} />
+          ) : (
+            <View style={{ flexDirection: 'row', gap: 12 }}>
+              <Button quiet label="Change it" onPress={() => { back(); if (job.state === 'failed') void forgetJob(job.id).catch(() => {}); }} style={{ flex: 1, minHeight: 56 }} />
+              <Button label={problem ? 'Try again' : 'Make another'} onPress={onAgain} style={{ flex: 1.35 }} />
+            </View>
+          )}
+        </View>
+      </Foot>
+    </>
+  );
+}

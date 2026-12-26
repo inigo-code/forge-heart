@@ -1,0 +1,25 @@
+[project]
+name = "forge-heart-helper"
+version = "1.1.0"
+description = "Lets the Forge Heart phone app drive Forge Neo on this PC"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "starlette>=0.50",
+    "uvicorn>=0.38",
+    "httpx>=0.28",
+    "pillow>=11",
+    "psutil>=7",
+    "segno>=1.6",
+    "send2trash>=1.8",
+    "pywebview==6.2.1",
+    "pystray==0.19.5",
+]
+
+[dependency-groups]
+dev = [
+    "pyinstaller==6.*",
+    "pytest>=8",
+]
+
+[tool.uv]
+package = false

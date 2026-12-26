@@ -1,0 +1,259 @@
+"""The queue. Jobs live here, not on the phone, so they finish while the phone sleeps."""
+from __future__ import annotations
+
+import asyncio
+import base64
+import contextlib
+import ctypes
+import io
+import json
+import logging
+import secrets
+import time
+from pathlib import Path
+
+import httpx
+from PIL import Image
+
+from . import timed
+from .downloads import Trouble
+from .forge import Forge
+from .library import read_infotext
+from .pictures import Gone, Pictures
+from .store import Store, read_json, write_json
+
+KEEP = 60
+EXT = {"PNG": "png", "JPEG": "jpg", "WEBP": "webp", "GIF": "gif", "AVIF": "avif"}
+
+
+def same(payload: dict) -> dict:
+    """Forge's own page turns "Use same ..." into nothing chosen before it draws. Its API doesn't, and fails on the words."""
+    out = {k: v for k, v in payload.items() if not (k in ("hr_checkpoint_name", "hr_sampler_name", "hr_scheduler") and str(v).startswith("Use same"))}
+    if out.get("enable_hr") and not isinstance(out.get("hr_additional_modules"), list):
+        out["hr_additional_modules"] = ["Use same choices"]  # left out, Forge would drop the VAE and text encoder
+    return out
+
+
+class Jobs:
+    def __init__(self, store: Store, forge: Forge, pictures: Pictures, addons: list = ()):
+        self.store, self.forge, self.pictures, self.addons = store, forge, pictures, addons
+        self.dir = store.data / "results"
+        self.dir.mkdir(exist_ok=True)
+        self.jobs: list[dict] = read_json(store.data / "jobs.json", [])
+        for j in self.jobs:
+            if j["state"] in ("queued", "working"):
+                j.update(state="failed", problem="interrupted")
+        self.payloads: dict[str, dict] = {}
+        self.wake = asyncio.Event()
+        self.run_id, self.changes = secrets.token_hex(3), 0
+
+    @property
+    def rev(self) -> str:
+        """Another word each time something in the list changes, so a phone can ask for news instead of the whole list."""
+        return f"{self.run_id}.{self.changes}"
+
+    run_id, changes = "", 0
+
+    def save(self):
+        self.changes += 1
+        for old in [j for j in self.jobs if j["state"] not in ("queued", "working")][:-KEEP]:
+            self.forget(old["id"], save=False)
+        write_json(self.store.data / "jobs.json", self.jobs)
+
+    def find(self, jid: str) -> dict | None:
+        return next((j for j in self.jobs if j["id"] == jid), None)
+
+    def add(self, kind: str, payload: dict, by: dict | None = None) -> dict:
+        jid = secrets.token_hex(6)
+        job = {"id": jid, "kind": kind, "state": "queued", "made": int(time.time()), "images": [],
+               "prompt": str(payload.get("prompt") or "")[:2000], "width": payload.get("width"), "height": payload.get("height"),
+               "count": int(payload.get("n_iter") or 1) * int(payload.get("batch_size") or 1), "by": by, "hires": bool(payload.get("enable_hr"))}
+        self.jobs.append(job)
+        self.payloads[jid] = payload
+        self.save()
+        self.wake.set()
+        return job
+
+    def forget(self, jid: str, save: bool = True) -> bool:
+        """Drops a finished job from the list. Images Forge saved in its output folder stay."""
+        job = self.find(jid)
+        if not job or job["state"] == "working":
+            return False
+        for im in job["images"]:
+            if im.get("temp"):
+                (self.dir / Path(im["path"]).name).unlink(missing_ok=True)
+        self.jobs.remove(job)
+        self.payloads.pop(jid, None)
+        if save:
+            self.save()
+        return True
+
+    async def stop(self, jid: str, skip: bool = False) -> bool:
+        job = self.find(jid)
+        if not job:
+            return False
+        if job["state"] == "queued":
+            job["state"] = "stopped"
+            self.payloads.pop(jid, None)
+            self.save()
+        elif job["state"] == "working":
+            if not skip:
+                job["stopping"] = True
+            await self.forge.http.post(f"/sdapi/v1/{'skip' if skip else 'interrupt'}")
+        return True
+
+    async def progress(self, job: dict, preview_id: int = -1) -> dict:
+        if job["state"] != "working" or job["kind"] == "extras":
+            return {}
+        try:
+            r, at = await asyncio.gather(
+                self.forge.http.post("/internal/progress", json={"id_task": self.task(job), "id_live_preview": preview_id, "live_preview": preview_id >= -1}, timeout=8),
+                self.forge.http.get("/sdapi/v1/progress?skip_current_image=true", timeout=8))
+            s = at.json()["state"]
+            return {**r.json(), "step": s["sampling_step"], "steps": s["sampling_steps"], "round": s["job_no"], "rounds": s["job_count"]}
+        except (httpx.HTTPError, ValueError, KeyError):
+            return {}
+
+    @staticmethod
+    def task(job: dict) -> str:
+        return f"task(forgeheart-{job['id']})"
+
+    held = False  # while the speed check has Forge to itself, new ones wait
+
+    async def run(self):
+        while True:
+            job = next((j for j in self.jobs if j["state"] == "queued"), None)
+            if job is None or self.held:
+                self.wake.clear()
+                await self.wake.wait()
+                continue
+            await self.work(job)
+
+    async def work(self, job: dict):
+        payload = self.payloads.pop(job["id"], None)
+        if payload is None:
+            job.update(state="failed", problem="interrupted")
+            return self.save()
+        job["state"], job["started"] = "working", time.time()
+        self.save()
+        self.awake(True)
+        undo = []
+        try:
+            payload = await asyncio.to_thread(self.pictures.fill, payload)
+            if job["kind"] == "txt2img":
+                payload = same(payload)
+            if job["kind"] == "extras":
+                body = await self.post("extra-single-image", payload)
+                images, info = [body["image"]], {}
+            else:
+                for a in self.addons:
+                    if after := await a.before_job(payload):
+                        undo.append(after)
+                body = await self.post(job["kind"], {**payload, "save_images": True, "send_images": True, "force_task_id": self.task(job)})
+                images, info = body["images"], json.loads(body["info"])
+            finished = time.time()
+            await asyncio.to_thread(self.keep, job, images, info)
+            await asyncio.to_thread(self.time, job, finished, info.get("index_of_first_image") or 0, int(payload.get("batch_size") or 1))
+            job["state"] = "stopped" if job.pop("stopping", False) else "done"
+        except Gone:
+            job["state"], job["problem"] = "failed", "picture"
+        except Trouble as e:  # an extension's own helper said no
+            job["state"], job["problem"] = "failed", e.code
+        except httpx.HTTPStatusError as e:
+            job["state"], job["problem"] = "failed", self.reason(e.response)
+        except Exception as e:  # whatever went wrong ends this one only: the rest of the queue goes on
+            if not isinstance(e, httpx.HTTPError):
+                logging.getLogger("forge_heart").exception("A job failed")
+            job["state"], job["problem"] = "failed", "lost" if not await self.forge.up(fresh=True) else "unknown"
+        finally:
+            self.awake(False)
+            for after in undo:
+                with contextlib.suppress(Exception):
+                    await after()
+            job.pop("stopping", None)
+            job["ended"] = time.time()
+            self.save()
+
+    async def post(self, path: str, payload: dict) -> dict:
+        r = await self.forge.http.post(f"/sdapi/v1/{path}", json=payload, timeout=httpx.Timeout(None, connect=5))
+        r.raise_for_status()
+        return r.json()
+
+    @staticmethod
+    def reason(r: httpx.Response) -> str:
+        """A code the app turns into plain words. The raw error stays on the PC."""
+        text = r.text[:4000].lower()
+        if "out of memory" in text or "outofmemory" in text:
+            return "memory"
+        if "not found" in text or "no checkpoint" in text:
+            return "missing"
+        return "unknown"
+
+    def awake(self, on: bool):
+        if self.store.settings.get("keep_awake_while_working"):
+            ctypes.windll.kernel32.SetThreadExecutionState(0x80000001 if on else 0x80000000)
+
+    def keep(self, job: dict, images: list[str], info: dict):
+        """Points at the files Forge saved. Extras such as detector previews, which it doesn't save, are kept here."""
+        texts = info.get("infotexts") or []
+        fresh = self.recent(job["started"])
+        for n, b64 in enumerate(images):
+            raw = base64.b64decode(b64.split(",", 1)[-1])
+            with Image.open(io.BytesIO(raw)) as im:
+                w, h, fmt = im.width, im.height, EXT.get(im.format, "png")
+                text = texts[n] if n < len(texts) else ""
+            hit = next((p for p, t in fresh if t and t == text), None) if text else None
+            if hit:
+                fresh = [(p, t) for p, t in fresh if p != hit]
+                entry = {"path": str(hit)}
+            else:
+                folder = self.dir
+                if job["kind"] == "extras":
+                    folder = self.forge.path(self.forge.options().get("outdir_extras_samples") or "output/extras-images")
+                    folder.mkdir(parents=True, exist_ok=True)
+                path = folder / f"{time.strftime('%Y%m%d-%H%M%S')}-{job['id']}-{n}.{fmt}"
+                path.write_bytes(raw)
+                entry = {"path": str(path), **({"temp": True} if folder == self.dir else {})}
+            job["images"].append({**entry, "width": w, "height": h, "info": text})
+
+    def time(self, job: dict, finished: float, first: int, together: int) -> None:
+        """How long each one took. Several, one after another, are told apart by when Forge saved them; ones drawn at once share a time."""
+        rounds = max(1, -(-max(0, len(job["images"]) - first) // together))
+        for im in job["images"]:
+            if im.get("temp"):  # Forge kept no file of it, so there is no moment it was saved at
+                self.say(im, (finished - job["started"]) / (1 if job["kind"] == "extras" else rounds))
+        made = [(n, im, Path(im["path"])) for n, im in enumerate(job["images"]) if not im.get("temp")]
+        if job["kind"] == "extras":
+            ends = {0: finished}
+        else:
+            ends = {}
+            for n, _, p in made:
+                if n >= first:
+                    ends[(n - first) // together] = max(ends.get((n - first) // together, 0), p.stat().st_mtime)
+        before = job["started"]
+        spent = {}
+        for r in sorted(ends):
+            spent[r], before = ends[r] - before, ends[r]
+        for n, im, p in made:
+            seconds = finished - job["started"] if n < first else spent.get((n - first) // together, 0)
+            if seconds >= 0.05:
+                self.say(im, seconds)
+
+    def say(self, im: dict, seconds: float) -> None:
+        im["took"] = round(seconds, 1)
+        with contextlib.suppress(OSError, ValueError, SyntaxError):
+            if timed.write(Path(im["path"]), im["info"], seconds) and im["info"]:
+                im["info"] = timed.with_time(im["info"], seconds)
+
+    def recent(self, since: float) -> list[tuple[Path, str]]:
+        out = []
+        o = self.forge.options()
+        for key in ("outdir_samples", "outdir_txt2img_samples", "outdir_img2img_samples", "outdir_grids", "outdir_txt2img_grids", "outdir_img2img_grids"):
+            if not o.get(key):
+                continue
+            root = self.forge.path(o[key])
+            for folder in [root, *(d for d in (root.iterdir() if root.is_dir() else []) if d.is_dir() and d.stat().st_mtime >= since - 5)]:
+                if folder.is_dir():
+                    out += [p for p in folder.iterdir() if p.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp", ".avif") and p.stat().st_mtime >= since - 2]
+        # Beside a large PNG, Forge leaves a lighter JPG of the same name. The original is the one to point at.
+        return [(p, read_infotext(p)) for p in sorted(dict.fromkeys(out), key=lambda p: p.suffix.lower() != ".png")]

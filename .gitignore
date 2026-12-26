@@ -1,0 +1,25 @@
+.venv/
+__pycache__/
+node_modules/
+helper/data/
+private/
+dist/
+play-build/
+app/android/
+app/ios/
+.expo/
+credentials.json
+credentials/
+*.jks
+.env*.local
+*.apk
+*.aab
+.pytest_cache/
+
+# Signing key and its password: never in the repository
+private/
+helper/forge_heart/page/app/
+helper/pack/version.txt
+
+# The pretend Forge and its helper data, made by tools/demo
+preview/
