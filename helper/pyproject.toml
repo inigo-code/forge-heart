@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "forge-heart-helper"
-version = "1.3.3"
+version = "1.3.4"
 description = "Lets the Forge Heart phone app drive Forge Neo on this PC"
 requires-python = ">=3.12,<3.14"
 dependencies = [

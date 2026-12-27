@@ -2,14 +2,14 @@
   "expo": {
     "name": "Forge Heart",
     "slug": "forge-heart",
-    "version": "1.3.3",
+    "version": "1.3.4",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "forgeheart",
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#1c2833",
     "android": {
-      "versionCode": 7,
+      "versionCode": 8,
       "package": "com.inigocode.forgeheart",
       "adaptiveIcon": {
         "backgroundColor": "#24394a",

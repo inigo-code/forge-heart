@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { normaliseJob } from '../src/lib/jobs.ts';
+import { followStartedJob, normaliseJob } from '../src/lib/jobs.ts';
+import type { Job } from '../src/lib/types.ts';
 
 test('partial and old job records stay renderable', () => {
   assert.equal(normaliseJob(null), null);
@@ -25,6 +26,21 @@ test('partial and old job records stay renderable', () => {
   assert.equal(job.problem, undefined);
   assert.deepEqual(job.images, [{ key: 'picture-1', width: 0, height: 1024, info: '' }]);
   assert.deepEqual(job.by, { id: 'phone-1', name: 'Another device' });
+});
+
+test('a job that finishes hands the screen to the next running job', () => {
+  const before = [
+    { id: 'one', state: 'working' },
+    { id: 'two', state: 'queued' },
+  ] as Job[];
+  const after = [
+    { id: 'one', state: 'done' },
+    { id: 'two', state: 'working' },
+  ] as Job[];
+  assert.equal(followStartedJob('one', before, after), 'two');
+  assert.equal(followStartedJob('two', before, after), 'two');
+  assert.equal(followStartedJob('older', [ { id: 'older', state: 'done' } ] as Job[], after), 'older');
+  assert.equal(followStartedJob(null, before, after), null);
 });
 
 test('valid job records keep their identity and metadata', () => {

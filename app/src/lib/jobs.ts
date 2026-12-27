@@ -20,7 +20,7 @@ export const jobs = store<Jobs>({ list: [], read: false, now: null, shown: null 
 
 export const busy = (j: Job) => j.state === 'queued' || j.state === 'working';
 const STATES = new Set<Job['state']>(['queued', 'working', 'done', 'failed', 'stopped']);
-const PROBLEMS = new Set<NonNullable<Job['problem']>>(['memory', 'missing', 'lost', 'interrupted', 'picture', 'adults-only', 'unknown']);
+const PROBLEMS = new Set<NonNullable<Job['problem']>>(['memory', 'missing', 'lost', 'interrupted', 'picture', 'unknown']);
 const positive = (value: unknown, fallback = 0) => Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : fallback;
 
 /** Older helpers and interrupted saves can leave partial job objects. Normalize at the boundary so list, image and queue screens never crash. */
@@ -67,6 +67,17 @@ export function normaliseJob(raw: unknown): Job | null {
 }
 
 const seen = new Map<string, Job['state']>();
+
+/** Follow the queue when the job on screen finishes and the next one starts. A finished job opened from History/Queue is left alone. */
+export function followStartedJob(shown: string | null, previous: Job[], next: Job[]): string | null {
+  if (!shown) return null;
+  const before = previous.find((job) => job.id === shown);
+  const after = next.find((job) => job.id === shown);
+  if (!before || !after || !busy(before) || busy(after)) return shown;
+  const active = next.find((job) => job.state === 'working');
+  return active?.id ?? shown;
+}
+
 /** Which list this is. The PC gives it a new name each time something in it changes, so an unchanged one isn't sent again. */
 let edition = '';
 
@@ -82,9 +93,14 @@ export async function readJobs() {
   }
   seen.clear();
   for (const j of list) seen.set(j.id, j.state);
-  const old = new Map(jobs.get().list.map((j) => [j.id, j]));
+  const previous = jobs.get().list;
+  const old = new Map(previous.map((j) => [j.id, j]));
   const next = list.map((j) => settle(old.get(j.id), j));
-  jobs.set((s) => ({ list: next.length === s.list.length && next.every((j, k) => j === s.list[k]) ? s.list : next, read: true }));
+  jobs.set((s) => ({
+    list: next.length === s.list.length && next.every((j, k) => j === s.list[k]) ? s.list : next,
+    shown: followStartedJob(s.shown, previous, next),
+    read: true,
+  }));
 }
 
 /** How far the one being made is. Says whether it still is, and whether something else in the queue has changed. */

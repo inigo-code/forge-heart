@@ -7,7 +7,7 @@ import { Sheet } from './say';
 import { Button, T } from './parts';
 
 /** What changed in this version, shown once after an update. A new number here shows it again. */
-export const NEWS = { id: 7, title: 'Forge Heart 1.3.3', lines: ['The public Android and Windows builds now include Inigo Prompt with its adults-only safeguard.', 'The Queue button is protected against incomplete or older job records, so jobs remain visible instead of closing the app.'] };
+export const NEWS = { id: 8, title: 'Forge Heart 1.3.4', lines: ['When one queued picture finishes, the phone now follows the next picture when it starts instead of leaving the finished one on screen.', 'Older or incomplete queue records still cannot close the Queue page.'] };
 
 export function WhatsNew() {
   const seen = prefs.useValue((p) => p.seenWhatsNew), paired = link.useValue((l) => l.paired);
