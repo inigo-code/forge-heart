@@ -7,7 +7,13 @@ import { Sheet } from './say';
 import { Button, T } from './parts';
 
 /** What changed in this version, shown once after an update. A new number here shows it again. */
-export const NEWS = { id: 8, title: 'Forge Heart 1.3.4', lines: ['When one queued picture finishes, the phone now follows the next picture when it starts instead of leaving the finished one on screen.', 'Older or incomplete queue records still cannot close the Queue page.'] };
+export const NEWS = { id: 9, title: 'Forge Heart 1.3.5', lines: [
+  'Pictures that are waiting stay in the queue when your PC restarts or Forge is stopped, and go on by themselves.',
+  'Try again, Make another and Change it use that picture’s own settings.',
+  'In the queue, a waiting picture can be made next, and one you take out can be put back.',
+  'When a picture goes wrong, you’re told, even while the next one is being made.',
+  'When a drive is full, the queue waits for room. The PC app shows what takes up the space.',
+] };
 
 export function WhatsNew() {
   const seen = prefs.useValue((p) => p.seenWhatsNew), paired = link.useValue((l) => l.paired);
