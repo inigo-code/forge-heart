@@ -54,9 +54,22 @@ def clean_job(raw: object) -> dict | None:
         "height": raw.get("height") if isinstance(raw.get("height"), (int, float)) else None,
         "count": max(1, number(raw.get("count"), 1)),
     }
+    if not origin(out.get("source")):
+        out.pop("source", None)
     if out.get("problem") not in PROBLEMS:
         out.pop("problem", None)
     return out
+
+
+def origin(ref: object) -> dict | None:
+    """The picture an upscale was made from, so the two can be laid over each other."""
+    return ref if isinstance(ref, dict) and any(isinstance(ref.get(k), str) and ref[k] for k in ("key", "upload")) else None
+
+
+def source_of(kind: str, payload: dict) -> dict:
+    image = payload.get("image") if kind == "extras" else None
+    ref = origin(image.get("$picture")) if isinstance(image, dict) else None
+    return {"source": ref} if ref else {}
 
 
 def same(payload: dict) -> dict:
@@ -80,6 +93,8 @@ class Jobs:
         for j in self.jobs:
             asked = self.asked(j["id"])
             j["asked"] = asked is not None
+            if asked and "source" not in j:  # from before 1.3.6
+                j.update(source_of(j["kind"], asked["payload"]))
             if j["state"] == "queued" and asked:  # it goes on waiting where it was
                 self.payloads[j["id"]] = asked["payload"]
             elif j["state"] in ("queued", "working"):
@@ -137,7 +152,7 @@ class Jobs:
         jid = secrets.token_hex(6)
         job = {"id": jid, "kind": kind, "state": "queued", "made": int(time.time()), "images": [],
                "prompt": str(payload.get("prompt") or "")[:2000], "width": payload.get("width"), "height": payload.get("height"),
-               "count": int(payload.get("n_iter") or 1) * int(payload.get("batch_size") or 1), "by": by, "hires": bool(payload.get("enable_hr"))}
+               "count": int(payload.get("n_iter") or 1) * int(payload.get("batch_size") or 1), "by": by, "hires": bool(payload.get("enable_hr")), **source_of(kind, payload)}
         job["asked"] = try_json(self.ask_file(jid), {"payload": payload, "make": make or {}})
         self.jobs.append(job)
         self.payloads[jid] = payload

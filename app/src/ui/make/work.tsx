@@ -13,10 +13,12 @@ import { changeJob, pageOf } from '@/lib/sync';
 import type { Job } from '@/lib/types';
 import { JOB, took } from '@/lib/words';
 import { Actions, keep, send, star, toImage, toUpscale } from '@/ui/actions';
+import { sourceOf } from '@/ui/canvas';
 import { Button, Foot, Icon, Press, Scroll, T } from '@/ui/parts';
 import { tell, tellProblem } from '@/ui/say';
 import { GUTTER, useC } from '@/ui/theme';
 
+import { Compare } from './compare';
 import { Heat } from './heat';
 import { Prompt } from './prompt';
 
@@ -33,6 +35,8 @@ export function Work({ job, onAgain }: { job: Job; onAgain: () => Promise<void> 
   const going = job.state === 'queued' || job.state === 'working';
   const w = shown?.width ?? job.width ?? 1024, h = shown?.height ?? job.height ?? 1024;
   const tall = Math.min((width * h) / w, height * 0.55);
+  const [lost, setLost] = useState(''); // what it was made from isn't kept any more
+  const source = !going && shown && job.source && lost !== job.id ? job.source : null, fit = Math.min(width, (tall * w) / h);
   const info = shown?.info ? readInfo(shown.info).values : null;
 
   useEffect(() => {
@@ -89,7 +93,9 @@ export function Work({ job, onAgain }: { job: Job; onAgain: () => Promise<void> 
         ) : null}
         {going || shown ? (
           <Press disabled={going} still dim={0.9} onPress={view} accessibilityLabel={going ? 'The picture so far' : 'Open the picture'} style={{ height: tall, backgroundColor: c.low, alignItems: 'center', justifyContent: 'center' }}>
-            {shown && !going ? (
+            {source ? (
+              <Compare key={job.id} before={sourceOf({ ref: source })} after={pictureOf(shown!.key, 1440)} width={fit} height={(fit * h) / w} onGone={() => setLost(job.id)} />
+            ) : shown && !going ? (
               <Image source={pictureOf(shown.key, 1440)} placeholder={preview ? { uri: preview } : undefined} style={{ width: '100%', height: '100%' }} contentFit="contain" transition={180} />
             ) : preview ? (
               <Image source={{ uri: preview }} style={{ width: '100%', height: '100%' }} contentFit="contain" transition={0} cachePolicy="none" />
@@ -123,7 +129,12 @@ export function Work({ job, onAgain }: { job: Job; onAgain: () => Promise<void> 
             <Prompt text={(shown?.info ? readInfo(shown.info).prompt : '') || job.prompt} empty="No prompt" />
             <T v="small">{facts}</T>
           </View>
-        ) : <T v="small" style={{ paddingHorizontal: GUTTER, paddingTop: 14 }}>{facts}</T>}
+        ) : (
+          <View style={{ paddingHorizontal: GUTTER, paddingTop: shown && !going ? 6 : 14, gap: 4 }}>
+            {source ? <T v="strong">Before and after</T> : null}
+            <T v="small">{facts}</T>
+          </View>
+        )}
       </Scroll>
       <Foot tabs plain>
         <View style={{ gap: 10 }}>

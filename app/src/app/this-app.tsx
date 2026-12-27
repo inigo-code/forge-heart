@@ -3,19 +3,26 @@ import { router } from 'expo-router';
 import { View } from 'react-native';
 
 import { away, link, pc, unpair } from '@/lib/pc';
+import { prove } from '@/lib/lock';
 import { prefs } from '@/lib/prefs';
 import type { Prefs } from '@/lib/prefs';
+import { startTelling } from '@/lib/telling';
 import { Head, Page, Row, Scroll, Seg, SwitchRow, T, Top } from '@/ui/parts';
-import { confirm } from '@/ui/say';
+import { confirm, tell } from '@/ui/say';
 import { GUTTER, useC } from '@/ui/theme';
 
-const LOOKS: { value: Prefs['look']; label: string }[] = [{ value: 'system', label: 'Like the phone' }, { value: 'light', label: 'Day' }, { value: 'dark', label: 'Night' }];
+const LOOKS: { value: Prefs['look']; label: string }[] = [{ value: 'system', label: 'Automatic' }, { value: 'light', label: 'Day' }, { value: 'dark', label: 'Night' }];
 
 /** This phone's own choices. Forge's are under Settings. */
 export default function ThisApp() {
   const c = useC();
   const p = prefs.useValue((x) => x), at = pc.useValue((x) => x), on = link.useValue((l) => l.state === 'on');
   const far = at.addresses.some((a) => a.kind === 'away');
+  const shut = async (lock: boolean) => {
+    const who = await prove(lock ? 'Lock Forge Heart' : 'Stop locking Forge Heart');
+    if (who === 'none' && lock) return tell('Set a screen lock on this phone first. Forge Heart uses the same one.');
+    if (who !== 'no') prefs.set({ lock });
+  };
   return (
     <Page>
       <Top title="This app" />
@@ -23,6 +30,8 @@ export default function ThisApp() {
         <Seg items={LOOKS} value={p.look} onChange={(look) => prefs.set({ look })} style={{ marginTop: 6, marginBottom: 14 }} />
         <SwitchRow title="Preview while it’s made" sub="Off uses less data when you’re away" on={p.preview} onChange={(preview) => prefs.set({ preview })} />
         <SwitchRow title="Keep the screen on while it’s made" on={p.awake} onChange={(awake) => prefs.set({ awake })} />
+        <SwitchRow title="Say when it’s done" sub="A notification, without the picture or the prompt" on={p.tell} onChange={(on) => (on ? void startTelling() : prefs.set({ tell: false }))} />
+        <SwitchRow title="Lock this app" sub="Asks for your fingerprint, face or PIN, and hides your pictures in the list of recent apps" on={p.lock} onChange={(on) => void shut(on)} />
         <SwitchRow title="Suggest tags as I type" sub="Tags, LoRAs, embeddings and wildcards" on={p.suggest} onChange={(suggest) => prefs.set({ suggest })} />
         <SwitchRow title="Spaces in tags" sub={p.spaces ? 'blue sky' : 'blue_sky'} on={p.spaces} onChange={(spaces) => prefs.set({ spaces })} />
         <Head>Your PC</Head>

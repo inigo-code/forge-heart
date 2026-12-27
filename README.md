@@ -11,9 +11,9 @@ Run the [Forge Neo](https://github.com/Haoming02/sd-webui-forge-classic/tree/neo
 ## What it does
 
 - **Makes pictures** from words or from another picture, and upscales them. Hires. fix, Refiner, ControlNet, ADetailer and LoRAs are all there.
-- **Keeps a queue on the PC.** Line up a few prompts and lock the phone. They carry on without it.
+- **Keeps a queue on the PC.** Line up a few prompts and lock the phone. They carry on without it, and it can tell you when they're done.
 - **Finds your pictures** by prompt, kind or day, and sends any picture's settings back to Make.
-- **Shows your models** with their previews and trigger words. With your own key, it searches and downloads from Civitai too.
+- **Shows your models** with their previews and trigger words. With your own key, it searches and downloads from Civitai too, from the phone as well.
 - **Brings your extensions along.** An extension you add to Forge gets a page in both apps.
 - **Starts and stops Forge**, frees its memory, and searches all of its settings.
 
@@ -41,7 +41,7 @@ The app isn't code-signed, so Windows may show "Windows protected your PC". Choo
 
 ## Private
 
-There is no Forge Heart server. The phone talks to your PC over Wi-Fi, or over your own Tailscale network when you're away. Only paired phones are answered, and your prompts, pictures and keys stay with you. The [privacy page](https://inigo-code.github.io/forge-heart-site/privacy.html) covers the rest.
+There is no Forge Heart server. The phone talks to your PC over Wi-Fi, or over your own Tailscale network when you're away. Only paired phones are answered, and your prompts, pictures and keys stay with you. Twice a day at most, the PC asks GitHub for the number of the newest version. You can turn that off. The [privacy page](https://inigo-code.github.io/forge-heart-site/privacy.html) covers the rest.
 
 ## Build it yourself
 

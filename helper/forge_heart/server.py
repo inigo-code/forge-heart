@@ -38,6 +38,7 @@ from .install import Setup, set_options
 from .jobs import Jobs
 from .kept import Prompts
 from .library import Damaged, Library, read_infotext
+from .news import News
 from .pictures import LARGEST, Gone, Pictures
 from .schema import SECRET, Schemas
 from .shared import MOST, Shared
@@ -67,6 +68,7 @@ downloads = Downloads()
 setup = Setup(forge, jobs, extensions)
 search = Search()
 tuner = Tuner(forge, jobs)
+news = News(store)
 space = Space(store, forge, library, pictures, jobs, shared, civitai, tuner)
 KEY = secrets.token_urlsafe(32)  # a new one each time the helper starts
 ME = {"id": "pc", "name": "This PC"}
@@ -182,7 +184,8 @@ async def status(request: Request):
     if forge.by:
         s["by"] = forge.by
     out = {"forge": s, "name": socket.gethostname(), "version": VERSION, "addresses": addresses(), "boot": forge.boot, "addons": [a.name for a in extra], "found": is_forge(store.forge_dir) if store.settings["forge_dir"] else False, "setup": setup.state,
-           "queued": sum(j["state"] == "queued" for j in jobs.jobs), "working": active and active["id"], "drive": next(iter(await run_in_threadpool(space.drives)), None)}
+           "queued": sum(j["state"] == "queued" for j in jobs.jobs), "working": active and active["id"], "drive": next(iter(await run_in_threadpool(space.drives)), None),
+           "latest": news.latest, "bringing": sum(d["state"] in ("waiting", "working") for d in downloads.list)}
     if s["state"] == "on":
         o = forge.options()
         out["checkpoint"], out["preset"] = o.get("sd_model_checkpoint"), o.get("forge_preset")
@@ -346,6 +349,20 @@ async def job_asked(request: Request):
     """What Make was set to when it was asked for."""
     kept = jobs.asked(request.path_params["id"]) if jobs.find(request.path_params["id"]) else None
     return JSONResponse({"make": kept.get("make") or {}}) if kept else fail("gone", 404)
+
+
+@api()
+async def watch(request: Request):
+    """How the queue stands, for a phone that waits with its app closed. It is answered once something changes, or after a while."""
+    q = request.query_params
+    until = time.monotonic() + min(float(q.get("wait") or 0), 30)
+    while q.get("rev") == jobs.rev and time.monotonic() < until:
+        await asyncio.sleep(0.5)
+    of = set(q.get("of", "").split(",")[:200])
+    busy = [j for j in jobs.jobs if j["state"] in ("queued", "working")]
+    ended = [j for j in jobs.jobs if j["id"] in of and j["state"] in ("done", "failed")]
+    return JSONResponse({"rev": jobs.rev, "ids": [j["id"] for j in busy], "ready": sum(max(1, len(j["images"])) for j in ended if j["state"] == "done"), "failed": sum(j["state"] == "failed" for j in ended),
+                         "held": bool(busy) and not any(j["state"] == "working" for j in busy) and (not await forge.up() or any(d["full"] for d in await run_in_threadpool(space.drives)))})
 
 
 # Library
@@ -761,7 +778,7 @@ async def show(request: Request):
     return JSONResponse({"ok": True})
 
 
-MINE = {"start_with_window": False, "corner": True, "corner_picture": True, "ease": True}  # this PC's own choices, with what they start as
+MINE = {"start_with_window": False, "corner": True, "corner_picture": True, "ease": True, "news": True}  # this PC's own choices, with what they start as
 
 
 @pc
@@ -775,7 +792,7 @@ async def mine(request: Request):
     return JSONResponse({**{k: store.settings.get(k, v) for k, v in MINE.items()}, **({"with_windows": place.starts()} if place.PACKED else {})})
 
 
-@pc
+@api()
 async def space_page(request: Request):
     return JSONResponse({"drives": await run_in_threadpool(space.drives), "parts": await run_in_threadpool(space.parts)})
 
@@ -881,18 +898,18 @@ async def civitai_key(request: Request):
     return JSONResponse({"filled": civitai.vault.filled})  # whether there is one, never what it is
 
 
-@pc
+@api()  # a phone may look and bring models in. The key is given on this PC only
 async def civitai_search(request: Request):
     q = request.query_params
     return JSONResponse(await civitai.search(q.get("q", ""), q.get("kind", "LORA"), q.get("base", ""), q.get("sort", "most"), q.get("mature") == "1", q.get("cursor", "")))
 
 
-@pc
+@api()
 async def civitai_places(request: Request):
     return JSONResponse(await run_in_threadpool(civitai.places, request.query_params.get("kind", "LORA")))
 
 
-@pc
+@api()
 async def download_list(request: Request):
     if request.method == "GET":
         return JSONResponse(downloads.out())
@@ -913,7 +930,7 @@ async def download_list(request: Request):
     return JSONResponse(downloads.add({"version": vid, "kind": kind, "name": str(b.get("name") or "")[:160], "picture": str(b.get("picture") or "")}, work), status_code=201)
 
 
-@pc
+@api()
 async def download_one(request: Request):
     wid = request.path_params["id"]
     return JSONResponse({"ok": downloads.stop(wid) if request.method == "DELETE" else downloads.again(wid)})
@@ -1001,7 +1018,7 @@ app = Starlette(lifespan=life, routes=[
     Route("/fh/preset", presets, methods=G), Route("/fh/preset", preset, methods=P),
     Route("/fh/settings", settings, methods=["GET", "POST"]),
     Route("/fh/jobs", job_list, methods=["GET", "POST"]), Route("/fh/jobs/{id}", job_one, methods=D),
-    Route("/fh/jobs/{id}/asked", job_asked, methods=G), Route("/fh/jobs/{id}/{action}", job_do, methods=P),
+    Route("/fh/watch", watch, methods=G), Route("/fh/jobs/{id}/asked", job_asked, methods=G), Route("/fh/jobs/{id}/{action}", job_do, methods=P),
     Route("/fh/models/{kind}", models, methods=G), Route("/fh/models/{kind}/preview", model_preview, methods=G),
     Route("/fh/gallery", gallery, methods=G), Route("/fh/file/{key}", file, methods=D), Route("/fh/files/remove", remove_files, methods=P),
     Route("/fh/favourite", favourite, methods=P), Route("/fh/prompts", prompt_list, methods=G), Route("/fh/prompts/{id}", prompt_one, methods=["DELETE"]),

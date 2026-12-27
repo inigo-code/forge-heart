@@ -1,6 +1,7 @@
 import { link } from '@/lib/pc';
 import type { Drive } from '@/lib/types';
-import { driveName, size, spaceNote } from '@/lib/words';
+import { PARTS, driveName, partNote, size, spaceNote } from '@/lib/words';
+import type { Part } from '@/lib/words';
 
 import { show } from '../acts';
 import { Block } from '../ui/fields';
@@ -8,14 +9,8 @@ import { IB, Miss, Sw, Wait } from '../ui/parts';
 import { Gauge, useAsk } from './forge';
 import type { Mine } from './forge';
 
-type Part = { id: 'pictures' | 'models' | 'forge' | 'own' | 'bin'; size: number; on?: { drive: string; size: number }[] };
-const PARTS: Record<Part['id'], { label: string; info?: string; open?: Record<string, string>; says?: string }> = {
-  pictures: { label: 'Pictures', info: 'Everything Forge has made and kept', open: { what: 'pictures' }, says: 'Open the pictures folder' },
-  models: { label: 'Models', info: 'Checkpoints, LoRAs and the rest', open: { what: 'models' }, says: 'Open the models folder' },
-  forge: { label: 'Forge', info: 'The program and what it needs to run' },
-  own: { label: 'Forge Heart', info: 'It keeps itself small, and smaller when room is low' },
-  bin: { label: 'Recycle Bin', info: 'Deleted pictures stay here until it’s emptied', open: { what: 'bin' }, says: 'Open the Recycle Bin' },
-};
+/** The ones that can be opened, and what the button says. */
+const OPEN: Partial<Record<Part['id'], string>> = { pictures: 'Open the pictures folder', models: 'Open the models folder', bin: 'Open the Recycle Bin' };
 
 /** What's left on the drive, what takes the room, and when the model leaves the memory. */
 export function SpacePage({ m, change }: { m: Mine | null; change: (v: Partial<Mine>) => void }) {
@@ -27,7 +22,7 @@ export function SpacePage({ m, change }: { m: Mine | null; change: (v: Partial<M
         <div style={{ marginTop: -16 }}>{drives.map((d) => <Gauge key={d.drive} name={`Space on ${driveName(d)}`} used={d.total - d.free} total={d.total} says={`${size(d.free)} free of ${size(d.total)}`} />)}</div>
         {now && spaceNote(now, true) ? <p className={full ? 'bad' : 'mute'} style={{ marginTop: 10 }}>{spaceNote(now, true)}</p> : null}
         <h3>What takes the room</h3>
-        {got.parts.map(({ id, size: n, on }, k) => { const p = PARTS[id], parted = (on?.length ?? 0) > 1 ? on!.map((o) => `${size(o.size)} on ${driveName(o)}`).join(', ') : ''; return <Block key={id} wide end first={!k} label={p.label} info={parted || p.info}><div className="row"><span>{size(n)}</span>{p.open ? <IB icon="folder-open" label={p.says!} onClick={() => show(p.open!)} /> : <span style={{ width: 42 }} />}</div></Block>; })}
+        {got.parts.map((p, k) => <Block key={p.id} wide end first={!k} label={PARTS[p.id][0]} info={partNote(p)}><div className="row"><span>{size(p.size)}</span>{OPEN[p.id] ? <IB icon="folder-open" label={OPEN[p.id]!} onClick={() => show({ what: p.id })} /> : <span style={{ width: 42 }} />}</div></Block>)}
       </>}
       {m ? <><h3>Memory</h3>
         <Block wide end first label="Free it when nothing’s being made" info="After 15 minutes, for games and other programs. The next picture starts a little slower"><Sw label="Free it when nothing’s being made" on={m.ease} set={(v) => change({ ease: v })} /></Block></> : null}

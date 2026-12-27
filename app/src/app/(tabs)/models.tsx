@@ -88,6 +88,7 @@ export default function Models() {
       <View style={{ paddingTop: insets.top + 12, paddingBottom: 14 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: GUTTER, paddingRight: 8, paddingBottom: 8 }}>
           <T v="title" accessibilityRole="header" style={{ flex: 1 }}>Models</T>
+          <View style={{ marginVertical: -6 }}><IconButton icon="download-simple" label="Get models from Civitai" onPress={() => go('/civitai')} /></View>
           {on ? <View style={{ marginVertical: -6 }}><IconButton icon="arrows-clockwise" label="Look for new ones" disabled={reading} onPress={() => void readShelf(kind, true).then(() => tell(`${NOUN[kind][1]} are up to date`)).catch(tellProblem)} /></View> : null}
         </View>
         <Seg items={KINDS} value={kind} onChange={(k) => { setQ(''); shelfView.set({ kind: k, base: '', folder: '' }); }} style={{ marginBottom: 12 }} />
@@ -102,7 +103,7 @@ export default function Models() {
       <FlatList key={across} data={shown} numColumns={across} keyExtractor={(k) => k.name} columnWrapperStyle={{ gap: 12, paddingHorizontal: GUTTER }} contentContainerStyle={{ gap: 18, paddingBottom: 24, flexGrow: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" initialNumToRender={6} windowSize={7}
         ListEmptyComponent={
           cards?.length ? <Empty title="Nothing by that name" text="Search looks at names, trigger words and folders." /> : !on ? <View style={{ paddingHorizontal: GUTTER, paddingTop: 30, gap: 16 }}><T v="body" color={c.mute} style={{ textAlign: 'center' }}>Forge lists its models once it’s on.</T><PowerButton /></View>
-            : problem ? <Empty title="The list didn’t load" text={say(problem)} action="Try again" onAction={() => void readShelf(kind, true).catch(() => {})} /> : cards ? <Empty title={`No ${NOUN[kind][1]} yet`} text="Put them in Forge’s models folder, or get some with Civitai Browser on the Forge tab." /> : <Wait />
+            : problem ? <Empty title="The list didn’t load" text={say(problem)} action="Try again" onAction={() => void readShelf(kind, true).catch(() => {})} /> : cards ? <Empty title={`No ${NOUN[kind][1]} yet`} text="Put them in Forge’s models folder on your PC, or get some from Civitai." action="Open Civitai" onAction={() => go('/civitai')} /> : <Wait />
         }
         renderItem={({ item: k }) => {
           const weight = kind === 'loras' ? inPrompt.get(k.name.toLowerCase()) : undefined, chosen = kind === 'checkpoints' && !!now && plain(now) === plain(k.name);

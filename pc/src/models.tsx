@@ -1,5 +1,6 @@
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 
+import { useBringing } from '@/lib/civitai';
 import { library, readShelf, useShelf } from '@/lib/library';
 import type { Kind } from '@/lib/library';
 import { make, setCore, useCore } from '@/lib/make';
@@ -10,7 +11,7 @@ import type { Card, Choice } from '@/lib/types';
 import { dayName, num, plain, size } from '@/lib/words';
 
 import { power, show, useModel } from './acts';
-import { Civitai, useBringing } from './civitai';
+import { Civitai } from './civitai';
 import { Block, Numbered } from './ui/fields';
 import { Img, cardUrl } from './ui/files';
 import { B, Chips, Find, I, IB, Miss, Seg, Wait } from './ui/parts';

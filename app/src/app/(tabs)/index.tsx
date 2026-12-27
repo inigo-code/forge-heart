@@ -7,6 +7,7 @@ import { imagePayloads, make, payload, readSchemas, schemas, send, upscalePayloa
 import type { Page as MakePage } from '@/lib/make';
 import { forgeOn, link } from '@/lib/pc';
 import { settingsFor } from '@/lib/sync';
+import { offerTelling } from '@/lib/telling';
 import type { Job } from '@/lib/types';
 import { finishTyping } from '@/lib/typing';
 import { many } from '@/lib/words';
@@ -41,6 +42,7 @@ async function generate(): Promise<void> {
     for (const b of bodies) sent.push(await send(kind, b, set));
   } finally {
     added(sent);
+    if (sent.length) offerTelling();
   }
 }
 

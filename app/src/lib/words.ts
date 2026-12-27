@@ -18,6 +18,15 @@ const WORDS: Record<string, string> = {
   'no-picture': 'Choose a picture first.',
   'no-info': 'There are no settings saved in that picture.',
   'no-room': 'There’s no room left on your PC’s drive. Make some there, then try again.',
+  'no-key': 'Civitai needs a key first. Give it one in Forge Heart on your PC, under Models.',
+  'bad-key': 'Civitai doesn’t accept your key any more. Give it a new one in Forge Heart on your PC, under Models.',
+  busy: 'It’s busy with something else. Try again in a moment.',
+  'not-allowed': 'Its maker lets only some accounts download this one. Open its page on Civitai to see why.',
+  'not-there': 'It isn’t there any more.',
+  'not-safe': 'That model comes only in a format that can hide programs, so it wasn’t downloaded.',
+  damaged: 'The file arrived damaged and was thrown away. Try again.',
+  'have-it': 'You already have that one.',
+  disk: 'That drive couldn’t be written to.',
   'adults-only': 'Choose an adult character for that Inigo scene, or use an everyday scene.',
 };
 export const FAILED = 'That didn’t work. Try again.';
@@ -41,6 +50,17 @@ export const spaceNote = (d: Drive, here = false): string => {
   const name = driveName(d);
   return d.full ? `${name[0]!.toUpperCase()}${name.slice(1)} is full. The queue goes on once there’s room.` : d.low ? `Room is running low. Deleted pictures still take some until ${here ? 'the' : 'the PC’s'} Recycle Bin is emptied.` : '';
 };
+
+/** What takes the room on the PC. */
+export type Part = { id: 'pictures' | 'models' | 'forge' | 'own' | 'bin'; size: number; on?: { drive: string; size: number }[] };
+export const PARTS: Record<Part['id'], [string, string]> = {
+  pictures: ['Pictures', 'Everything Forge has made and kept'],
+  models: ['Models', 'Checkpoints, LoRAs and the rest'],
+  forge: ['Forge', 'The program and what it needs to run'],
+  own: ['Forge Heart', 'It keeps itself small'],
+  bin: ['Recycle Bin', 'Deleted pictures stay here until it’s emptied'],
+};
+export const partNote = (p: Part) => ((p.on?.length ?? 0) > 1 ? p.on!.map((o) => `${size(o.size)} on ${driveName(o)}`).join(', ') : PARTS[p.id][1]);
 
 /** Why nothing in the queue is being made, when that isn't just its turn. */
 export function held(status: Status | null, here = false): { title: string; text: string } | null {

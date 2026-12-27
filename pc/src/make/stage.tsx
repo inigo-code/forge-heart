@@ -10,7 +10,7 @@ import type { Job, Picture, Stroke } from '@/lib/types';
 import { held, left, many, took } from '@/lib/words';
 
 import { again, bin, changeIt, copyPicture, copyText, favourite, infoOf, makeNext, power, show, takeOut, toImage, toUpscale, tryAgain } from '~/acts';
-import { before, ui } from '~/state';
+import { ui } from '~/state';
 import { Canvas, Compare } from '~/ui/canvas';
 import type { Tool } from '~/ui/canvas';
 import { Img, addPictures, drag, fileUrl, sourceUrl } from '~/ui/files';
@@ -107,8 +107,8 @@ function Wrong({ job, live }: { job: Job; live: Job | null }) {
   return <><div className="see"><div className="fit"><Miss icon={job.state === 'stopped' ? 'stop-circle' : 'warning'} title={title} text={text}><div style={{ display: 'flex', gap: 10 }}>{job.asked ? <><B l onClick={() => void tryAgain(job)}>Try again</B><B q onClick={() => void changeIt(job)}>Change it</B></> : null}<B q onClick={() => void forgetJob(job.id).then(() => ui.set({ picked: null })).catch(tellProblem)}>Clear it</B></div></Miss></div></div>{job.prompt || live ? <div className="dn">{live ? <LiveBar job={live} /> : null}<div className="w"><p><small className="two-lines">{job.prompt}</small></p>{live ? <B onClick={() => ui.set({ picked: null })}>Show the one being made</B> : null}</div></div> : null}</>;
 }
 function Done({ p, all, live }: { p: Made; all: Made[]; live: Job | null }) {
-  const source = before.useValue((b) => (p.job.kind === 'extras' ? b.of[p.job.id] : undefined)), fav = stars.useValue((s) => isFav(p, s)), [compare, setCompare] = useState(true), [lost, setLost] = useState('');
-  const v = p.info ? readInfo(p.info).values : null, a = source ? sourceUrl(source) : '', sides = !!source && compare && lost !== a, group = p.job.images.length > 1 ? all.filter((x) => x.job.id === p.job.id) : [];
+  const source = p.job.source, fav = stars.useValue((s) => isFav(p, s)), [compare, setCompare] = useState(true), [lost, setLost] = useState('');
+  const v = p.info ? readInfo(p.info).values : null, a = source ? sourceUrl({ ref: source }) : '', sides = !!source && compare && lost !== a, group = p.job.images.length > 1 ? all.filter((x) => x.job.id === p.job.id) : [];
   const facts = [`${p.width} × ${p.height}`, v?.Steps ? `${v.Steps} steps` : null, v?.Sampler, v?.Seed ? `seed ${v.Seed}` : null].filter(Boolean).join(', ');
   const time = p.took ? took(p.took) : p.job.started && p.job.ended ? took(p.job.ended - p.job.started) : null;
   return (

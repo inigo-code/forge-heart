@@ -9,7 +9,7 @@ import { changeJob, pageOf, settingsFor } from '@/lib/sync';
 import { finishTyping } from '@/lib/typing';
 import { many, plain } from '@/lib/words';
 
-import { before, toMake, ui } from './state';
+import { toMake, ui } from './state';
 import { fileUrl } from './ui/files';
 import { confirm, tell, tellProblem } from './ui/say';
 
@@ -55,10 +55,9 @@ export async function generate(): Promise<void> {
   const m = make.get(), kind = m.page === 'text' ? 'txt2img' : m.page === 'image' ? 'img2img' : 'extras';
   const bodies = kind === 'txt2img' ? [payload('txt2img')] : kind === 'img2img' ? imagePayloads() : upscalePayloads(m.upscale), set = settingsFor(kind), sent: Job[] = [];
   try {
-    for (const [k, b] of bodies.entries()) {
+    for (const b of bodies) {
       const j = await send(kind, b, set);
       sent.push(j);
-      if (kind === 'extras') before.set((x) => ({ of: Object.fromEntries([...Object.entries(x.of).slice(-60), [j.id, m.upscale.pictures[k]!]]) }));
     }
   } catch (e) {
     tellProblem(e);

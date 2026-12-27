@@ -134,6 +134,11 @@ export const pictureOf = (id: string, w?: number) => onPc(`/fh/file/${id}${w ? `
 /** A picture that was sent to the PC, from here or elsewhere. */
 export const uploadOf = (name: string, w?: number) => onPc(`/fh/upload/${name}${w ? `?w=${w}` : ''}`);
 export const previewOf = (kind: 'loras' | 'checkpoints' | 'embeddings', name: string, w = 480) => onPc(`/fh/models/${kind}/preview?name=${encodeURIComponent(name)}&w=${w}`);
+/** For the part that waits while the app is closed: every way to the PC, the one in use first. */
+export const roadsAndKey = () => {
+  const { at, addresses } = pc.get();
+  return key ? { key, urls: [...new Set([...(at ? [at] : []), ...addresses.map((a) => a.url)])] } : null;
+};
 export const headers = () => ({ Authorization: `Bearer ${key ?? ''}` });
 
 export async function pair(code: string, addresses: Address[], phone: string) {

@@ -6,6 +6,7 @@ import { ask, forgeOn, link } from '@/lib/pc';
 import { prefs } from '@/lib/prefs';
 import { changeSetting, readSettings, settings, titleOf } from '@/lib/settings';
 import type { Setting } from '@/lib/settings';
+import { newer } from '@/lib/update';
 import { ago, many, size, took } from '@/lib/words';
 
 import { askToStop, power, show } from '../acts';
@@ -37,7 +38,7 @@ export function useAsk<T>(path: string, every = 0) {
 }
 type Version = { now: string; at: number; newest: string; same: boolean; git: boolean; looked?: number; before: string | null; ours: string | null; page: string; caring: { what: 'update' | 'back' | 'repair'; state: 'working' | 'done' | 'failed'; problem?: string } | null };
 type Phones = { code: string; qr: string; addresses: { url: string; kind: 'home' | 'away' }[]; open: boolean; phones: { id: string; name: string; paired: number; seen?: number; via?: 'home' | 'away' }[] };
-export type Mine = { start_with_window: boolean; corner: boolean; corner_picture: boolean; ease: boolean; with_windows?: boolean };
+export type Mine = { start_with_window: boolean; corner: boolean; corner_picture: boolean; ease: boolean; news: boolean; with_windows?: boolean };
 const HERE = /^(txt2img|img2img|extras|pnginfo|settings|extensions)$/;
 
 export async function restart() {
@@ -56,7 +57,7 @@ export function ForgeView() {
   useEffect(() => { void readTune(); }, [on, pane, readTune]);
   const turn = (p: ForgePane) => ui.set({ pane: p, own: null }), at = (p: ForgePane) => pane === p && !own, seen = phones.got?.phones.reduce<Phones['phones'][number] | null>((a, b) => ((b.seen ?? 0) > (a?.seen ?? -1) ? b : a), null);
   const change = (v: Partial<Mine>) => { const old = mine.got; mine.setGot((m) => m && { ...m, ...v }); ask<Mine>('/fh/mine', { json: v }).then(mine.setGot).catch((e) => { mine.setGot(old); tellProblem(e); }); };
-  const state = forge?.state;
+  const state = forge?.state, out = newer(link_.status?.latest, link_.status?.version) ? link_.status!.latest : null;
   return (
     <>
       <div className="side1"><div className="scroll">
@@ -76,13 +77,13 @@ export function ForgeView() {
           <Row icon="rocket-launch" t="Launch options" on={at('launch')} go={() => turn('launch')} />
           <Row icon="device-mobile" t="Phones" s={seen ? (seen.seen && Date.now() / 1000 - seen.seen < 40 ? `${seen.name} is connected` : seen.name) : phones.got ? 'None paired yet' : ''} on={at('phones')} go={() => turn('phones')} />
           <Row icon="app-window" t="This app" on={at('app')} go={() => turn('app')} />
-          <Row icon="info" t="About" on={at('about')} go={() => turn('about')} />
+          <Row icon="info" t="About" s={out ? `${out} is out` : ''} lit on={at('about')} go={() => turn('about')} />
           <Row icon="magnifying-glass" t="Read a picture’s settings" on={false} go={() => ui.set({ reading: true })} />
         </nav>
         <h3 style={{ margin: '22px 0 8px' }}>Forge’s own pages</h3>
         {on ? <nav className="fl" aria-label="Forge’s own pages">{tabs.filter((t) => !HERE.test(t.id)).map((t) => <Row key={t.id} t={t.title} on={own === t.title} go={() => ui.set({ own: t.title })} />)}<Row t="The whole page" on={own === '*'} go={() => ui.set({ own: '*' })} /></nav> : <small>They open here once Forge is on.</small>}
       </div></div>
-      {own ? <Own key={own} tab={own} on={on} /> : pane === 'settings' ? <Settings on={on} /> : pane === 'extensions' ? <ExtensionsPage /> : pane === 'updates' ? <Updates v={version.got} problem={version.problem} read={version.read} /> : pane === 'phones' ? <PhonesPage p={phones.got} read={phones.read} /> : pane === 'tune' ? <TunePage got={tune.got} set={tune.setGot} problem={tune.problem} read={() => void readTune()} /> : pane === 'launch' ? <Launch /> : pane === 'about' ? <About /> : pane === 'space' ? <SpacePage m={mine.got} change={change} /> : <ThisApp m={mine.got} change={change} />}
+      {own ? <Own key={own} tab={own} on={on} /> : pane === 'settings' ? <Settings on={on} /> : pane === 'extensions' ? <ExtensionsPage /> : pane === 'updates' ? <Updates v={version.got} problem={version.problem} read={version.read} /> : pane === 'phones' ? <PhonesPage p={phones.got} read={phones.read} /> : pane === 'tune' ? <TunePage got={tune.got} set={tune.setGot} problem={tune.problem} read={() => void readTune()} /> : pane === 'launch' ? <Launch /> : pane === 'about' ? <About m={mine.got} change={change} /> : pane === 'space' ? <SpacePage m={mine.got} change={change} /> : <ThisApp m={mine.got} change={change} />}
     </>
   );
 }

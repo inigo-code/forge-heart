@@ -15,7 +15,7 @@ import { useC } from './theme';
 const Live = Animated.createAnimatedComponent(Path);
 export type Tool = 'brush' | 'eraser';
 
-export const sourceOf = (s: Source, w = 1440) => (s.uri ? { uri: s.uri } : 'key' in s.ref ? pictureOf(s.ref.key, w) : uploadOf(s.ref.upload, w));
+export const sourceOf = (s: Pick<Source, 'ref' | 'uri'>, w = 1440) => (s.uri ? { uri: s.uri } : 'key' in s.ref ? pictureOf(s.ref.key, w) : uploadOf(s.ref.upload, w));
 
 const line = (s: Stroke, w: number, h: number) => {
   let d = '';

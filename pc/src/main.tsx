@@ -12,6 +12,7 @@ import { make, readPreset, readSchemas, schemas, setPictures } from '@/lib/make'
 import { ask, forgeOn, link, pc, useWatch } from '@/lib/pc';
 import { prefs } from '@/lib/prefs';
 import { useSync } from '@/lib/sync';
+import { newer } from '@/lib/update';
 import type { Source } from '@/lib/types';
 
 import { askToStop, generate, power } from './acts';
@@ -65,6 +66,8 @@ function Keeper() {
   useEffect(() => { if (on) void readSchemas().then(() => readPreset(true)).catch(() => {}); }, [on, boot]);
   useEffect(() => { if (pending && on && ready) { ui.set({ pending: false }); void generate(); } }, [pending, on, ready]);
   useEffect(() => { if (failed) ui.set({ pending: false }); }, [failed]);
+  const out = link.useValue((l) => (newer(l.status?.latest, l.status?.version) ? l.status!.latest! : ''));
+  useEffect(() => { if (out && prefs.get().heardOf !== out) { prefs.set({ heardOf: out }); tell(`Forge Heart ${out} is out`, 'See it', () => ui.set({ view: 'forge', pane: 'about', own: null })); } }, [out]);
   // The helper was started anew, and its key with it.
   useEffect(() => { if (removed) location.reload(); }, [removed]);
   // Forge starts with the window, once, if that was asked for.

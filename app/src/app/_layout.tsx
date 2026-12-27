@@ -1,3 +1,4 @@
+import Constants from 'expo-constants';
 import { useFonts } from 'expo-font';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { NavigationBar } from 'expo-navigation-bar';
@@ -11,14 +12,19 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { arrived, useBringing } from '@/lib/civitai';
 import { tidy } from '@/lib/files';
 import { search } from '@/lib/find';
 import { jobs, useJobs, wentWrong } from '@/lib/jobs';
+import { lock, useLock } from '@/lib/lock';
 import { readSchemas } from '@/lib/make';
 import { forgeOn, link, useWatch } from '@/lib/pc';
 import { prefs } from '@/lib/prefs';
 import { useSync } from '@/lib/sync';
+import { useTelling } from '@/lib/telling';
+import { newer } from '@/lib/update';
 import { JOB } from '@/lib/words';
+import { Lock } from '@/ui/lock';
 import { Pairing } from '@/ui/pairing';
 import { PictureSheet } from '@/ui/pictureSheet';
 import { Notes, Questions, tell } from '@/ui/say';
@@ -52,13 +58,23 @@ function Awake() {
 function Keeper() {
   useWatch(search);
   useJobs();
+  useTelling();
+  useLock();
+  useBringing();
   useEffect(() => {
+    arrived.say = (name) => tell(`${name} is ready to use`);
     // One that went wrong while the next is already on screen would otherwise pass by unseen.
     wentWrong.say = (j) => {
       if (jobs.get().shown !== j.id) tell(JOB[j.problem ?? 'unknown'][0], 'See why', () => { jobs.set({ shown: j.id, follow: false }); router.dismissTo('/'); });
     };
   }, []);
   useSync();
+  const out = link.useValue((l) => (newer(l.status?.latest, Constants.expoConfig?.version) ? l.status!.latest! : ''));
+  useEffect(() => {
+    if (!out || prefs.get().heardOf === out) return;
+    prefs.set({ heardOf: out });
+    tell(`Forge Heart ${out} is out`, 'See it', () => router.navigate('/about'));
+  }, [out]);
   const on = link.useValue(forgeOn), boot = link.useValue((l) => l.status?.boot ?? -1);
   useEffect(() => {
     if (on) void readSchemas();
@@ -71,7 +87,7 @@ export default function Root() {
   const [loaded, failed] = useFonts(FONTS);
   const c = useC();
   const reduced = useReducedMotion();
-  const paired = link.useValue((l) => l.paired);
+  const paired = link.useValue((l) => l.paired), lock_ = lock.useValue((l) => l.is !== 'open');
   const ready = loaded || !!failed;
   useEffect(() => {
     if (ready) requestAnimationFrame(() => SplashScreen.hideAsync().catch(() => {}));
@@ -102,9 +118,10 @@ export default function Root() {
           {paired ? null : <View style={{ position: 'absolute', inset: 0 }}><Pairing /></View>}
         </View>
         <PictureSheet />
-        <WhatsNew />
+        {lock_ ? null : <WhatsNew />}
         <Questions />
         <Notes />
+        <Lock />
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

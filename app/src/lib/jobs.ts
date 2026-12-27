@@ -47,6 +47,8 @@ export function normaliseJob(raw: unknown): Job | null {
     }];
   }) : [];
   const problem = PROBLEMS.has(value.problem as NonNullable<Job['problem']>) ? value.problem as Job['problem'] : undefined;
+  const from = value.source as Record<string, unknown> | null | undefined;
+  const source: Job['source'] = !from || typeof from !== 'object' ? undefined : typeof from.key === 'string' ? { key: from.key } : typeof from.upload === 'string' ? { upload: from.upload } : undefined;
   const by = value.by && typeof value.by === 'object' && typeof (value.by as Record<string, unknown>).id === 'string'
     ? { id: String((value.by as Record<string, unknown>).id), name: String((value.by as Record<string, unknown>).name ?? 'Another device') }
     : null;
@@ -65,6 +67,7 @@ export function normaliseJob(raw: unknown): Job | null {
     ...(typeof value.hires === 'boolean' ? { hires: value.hires } : {}),
     by,
     ...(value.asked === true ? { asked: true } : {}),
+    ...(source ? { source } : {}),
     ...(problem ? { problem } : {}),
   };
 }

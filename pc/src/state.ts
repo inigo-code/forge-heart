@@ -36,5 +36,3 @@ export function toMake(page?: Page) {
   jobs.set({ shown: null });
   ui.set({ view: 'make', panel: [] });
 }
-/** Which picture was enlarged by which job, so the two can be laid over each other. */
-export const before = store<{ of: Record<string, Source> }>({ of: {} }, { name: 'before' });

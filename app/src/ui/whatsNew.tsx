@@ -7,12 +7,12 @@ import { Sheet } from './say';
 import { Button, T } from './parts';
 
 /** What changed in this version, shown once after an update. A new number here shows it again. */
-export const NEWS = { id: 9, title: 'Forge Heart 1.3.5', lines: [
-  'Pictures that are waiting stay in the queue when your PC restarts or Forge is stopped, and go on by themselves.',
-  'Try again, Make another and Change it use that picture’s own settings.',
-  'In the queue, a waiting picture can be made next, and one you take out can be put back.',
-  'When a picture goes wrong, you’re told, even while the next one is being made.',
-  'When a drive is full, the queue waits for room. The PC app shows what takes up the space.',
+export const NEWS = { id: 10, title: 'Forge Heart 1.3.6', lines: [
+  'Get a notification when your pictures are done, even with the phone locked. Turn it on under Forge, This app.',
+  'Lock the app with your fingerprint, face or PIN. That’s under This app too.',
+  'Find models on Civitai from here, and your PC downloads them.',
+  'Drag a line across an upscaled picture to see it before and after.',
+  'See what takes up the room on your PC, and hear when a new version is out.',
 ] };
 
 export function WhatsNew() {

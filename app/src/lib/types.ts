@@ -58,6 +58,8 @@ export type Job = {
   by?: { id: string; name: string } | null;
   /** The PC still knows what it was asked to make, so it can be made again. */
   asked?: boolean;
+  /** What an upscale was made from. */
+  source?: Ref;
   problem?: 'memory' | 'space' | 'missing' | 'lost' | 'interrupted' | 'picture' | 'adults-only' | 'unknown';
 };
 export type Progress = { progress?: number; eta?: number | null; live_preview?: string | null; id_live_preview?: number; step?: number; steps?: number; round?: number; rounds?: number };
@@ -83,6 +85,10 @@ export type Status = {
   setup?: 'none' | 'working' | 'paused' | 'failed' | 'done';
   by?: { id: string; name: string } | null;
   drive?: Drive | null;
+  /** The newest Forge Heart there is, as far as the PC knows. */
+  latest?: string | null;
+  /** Models on their way from Civitai. */
+  bringing?: number;
   memory?: { gpu: { free: number; used: number; total: number } | null; ram: { free: number; used: number; total: number } };
 };
 

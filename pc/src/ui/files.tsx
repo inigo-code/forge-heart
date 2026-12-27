@@ -8,7 +8,7 @@ import { tellProblem } from './say';
 /** The cookie that came with the page lets pictures in; it opens nothing else. */
 export const fileUrl = (key: string, w?: number) => `/fh/file/${key}${w ? `?w=${w}` : ''}`;
 export const cardUrl = (kind: string, name: string, w = 480) => `/fh/models/${kind}/preview?name=${encodeURIComponent(name)}&w=${w}`;
-export const sourceUrl = (s: Source, w?: number) => ('key' in s.ref ? fileUrl(s.ref.key, w) : `/fh/upload/${s.ref.upload}${w ? `?w=${w}` : ''}`);
+export const sourceUrl = (s: Pick<Source, 'ref'>, w?: number) => ('key' in s.ref ? fileUrl(s.ref.key, w) : `/fh/upload/${s.ref.upload}${w ? `?w=${w}` : ''}`);
 
 /** Hands pictures from this PC's folders to Forge. */
 export async function sendFiles(files: Iterable<File>): Promise<Source[]> {
