@@ -1,4 +1,5 @@
-import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from 'react';
+import { useEffect, useState } from 'react';
+import type { ButtonHTMLAttributes, CSSProperties, ReactNode, RefObject } from 'react';
 
 export const I = ({ n, f, s }: { n: string; f?: 'fill' | 'bold' | false; s?: number }) => <i aria-hidden className={`ph${f ? `-${f}` : ''} ph-${n}`} style={s ? { fontSize: s } : undefined} />;
 export const Spin = () => <span className="spin" role="progressbar" aria-label="Working" />;
@@ -38,3 +39,21 @@ export function Find({ value, set, placeholder, style, autoFocus }: { value: str
 }
 export const Miss = ({ icon, title, text, children }: { icon?: string; title: string; text?: string; children?: ReactNode }) => <div className="miss">{icon ? <I n={icon} f="fill" s={44} /> : null}<h2>{title}</h2>{text ? <p>{text}</p> : null}{children}</div>;
 export const Wait = ({ text }: { text?: string }) => <div className="miss"><Spin />{text}</div>;
+/** Goes back to the start of a long list. It shows once you're a screen down, and stands in the list's corner. */
+export function ToTop({ of }: { of: RefObject<HTMLElement | null> }) {
+  const [far, setFar] = useState(false);
+  useEffect(() => {
+    const b = of.current;
+    if (!b) return;
+    const look = () => setFar(b.scrollTop > b.clientHeight);
+    look();
+    b.addEventListener('scroll', look, { passive: true });
+    return () => b.removeEventListener('scroll', look);
+  }, [of]);
+  const up = () => {
+    const b = of.current!;
+    b.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches || b.scrollTop > b.clientHeight * 8 ? 'auto' : 'smooth' });
+    b.querySelector<HTMLElement>('button')?.focus({ preventScroll: true }); // the keys go on from the top too
+  };
+  return far ? <IB icon="caret-up" bold size={20} label="Back to the top" className="totop" onClick={up} /> : null;
+}

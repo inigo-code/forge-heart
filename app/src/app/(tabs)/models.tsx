@@ -6,23 +6,20 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { go } from '@/lib/go';
 import { choose } from '@/lib/choose';
-import { library, readShelf, useShelf } from '@/lib/library';
+import { library, readShelf, shelfView, useShelf } from '@/lib/library';
 import type { Kind } from '@/lib/library';
 import { make, setCore, useCore } from '@/lib/make';
 import { ask, check, forgeOn, link, previewOf } from '@/lib/pc';
 import { dropLora, join, loras as lorasIn, setLora } from '@/lib/prompt';
-import { store } from '@/lib/store';
 import type { Card } from '@/lib/types';
 import { num, plain, say } from '@/lib/words';
-import { Empty, Icon, IconButton, Page, Press, Search, Seg, T, Wait } from '@/ui/parts';
+import { Empty, Icon, IconButton, Page, Press, Search, Seg, T, Wait, useToTop } from '@/ui/parts';
 import { PowerButton } from '@/ui/power';
 import { tell, tellProblem } from '@/ui/say';
 import { GUTTER, useC } from '@/ui/theme';
 
 const KINDS: { value: Kind; label: string }[] = [{ value: 'loras', label: 'LoRAs' }, { value: 'checkpoints', label: 'Checkpoints' }, { value: 'embeddings', label: 'Embeddings' }];
 const NOUN: Record<Kind, [string, string]> = { loras: ['LoRA', 'LoRAs'], checkpoints: ['checkpoint', 'checkpoints'], embeddings: ['embedding', 'embeddings'] };
-/** How each shelf is sorted and narrowed, kept between visits. */
-const shelfView = store<{ kind: Kind; sort: 'name' | 'new' | 'size'; base: string; folder: string }>({ kind: 'loras', sort: 'name', base: '', folder: '' }, { name: 'shelf' });
 
 export default function Models() {
   const c = useC();
@@ -33,7 +30,7 @@ export default function Models() {
   const page = make.useValue((m) => m.page), tab = page === 'image' ? 'img2img' : 'txt2img';
   const prompt = String(useCore(tab, 'prompt').value ?? '');
   const now = link.useValue((l) => l.status?.checkpoint);
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(''), { list: roll, button } = useToTop<Card>();
   const [busy, setBusy] = useState<string | null>(null);
   const [first, setFirst] = useState(new Set<string>());
   useFocusEffect(useCallback(() => setFirst(new Set(lorasIn(String(make.get()[make.get().page === 'image' ? 'img2img' : 'txt2img'].core.prompt ?? '')).map((l) => l.name.toLowerCase()))), []));
@@ -100,7 +97,8 @@ export default function Models() {
           </Press>
         ) : null}
       </View>
-      <FlatList key={across} data={shown} numColumns={across} keyExtractor={(k) => k.name} columnWrapperStyle={{ gap: 12, paddingHorizontal: GUTTER }} contentContainerStyle={{ gap: 18, paddingBottom: 24, flexGrow: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" initialNumToRender={6} windowSize={7}
+      <View style={{ flex: 1 }}>
+      <FlatList {...roll} key={across} data={shown} numColumns={across} keyExtractor={(k) => k.name} columnWrapperStyle={{ gap: 12, paddingHorizontal: GUTTER }} contentContainerStyle={{ gap: 18, paddingBottom: 24, flexGrow: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" initialNumToRender={6} windowSize={7}
         ListEmptyComponent={
           cards?.length ? <Empty title="Nothing by that name" text="Search looks at names, trigger words and folders." /> : !on ? <View style={{ paddingHorizontal: GUTTER, paddingTop: 30, gap: 16 }}><T v="body" color={c.mute} style={{ textAlign: 'center' }}>Forge lists its models once it’s on.</T><PowerButton /></View>
             : problem ? <Empty title="The list didn’t load" text={say(problem)} action="Try again" onAction={() => void readShelf(kind, true).catch(() => {})} /> : cards ? <Empty title={`No ${NOUN[kind][1]} yet`} text="Put them in Forge’s models folder on your PC, or get some from Civitai." action="Open Civitai" onAction={() => go('/civitai')} /> : <Wait />
@@ -111,6 +109,8 @@ export default function Models() {
           const under = weight !== undefined ? `In your prompt at ${num(weight)}` : chosen ? (busy ? 'Changing' : 'In use') : busy === k.name ? 'Loading' : kind === 'loras' ? k.words || k.base || '' : kind === 'embeddings' ? (k.fits === false ? 'Not for this model' : k.base ?? '') : k.base ?? '';
           return <Tile k={k} kind={kind} side={side} lit={lit} under={under} press={press} hold={hold} />;
         }} />
+      {button}
+      </View>
     </Page>
   );
 }

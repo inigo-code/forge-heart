@@ -13,7 +13,7 @@ import { dayName, many, plain, took } from '@/lib/words';
 import { again, bin, copyText, favourite, manyToMake, show, toImage, toUpscale } from './acts';
 import { openViewer, pictureMenu } from './make/stage';
 import { Img, drag, fileUrl } from './ui/files';
-import { B, Find, I, IB, Miss, Spin, Wait } from './ui/parts';
+import { B, Find, I, IB, Miss, Spin, ToTop, Wait } from './ui/parts';
 import { Menu } from './ui/pick';
 import { say } from './ui/say';
 
@@ -134,6 +134,7 @@ export function PicturesView() {
             {items.length ? busy ? <div className="miss"><Spin /></div> : null : problem ? <Miss title="Your pictures didn’t load" text={problem}><B q onClick={() => void retry()}>Try again</B></Miss> : busy ? <Wait /> : q ? <Miss title="No prompts with those words" text="Search looks inside the prompt saved in each picture of this folder." /> : folder === 'favourites' ? <Miss icon="star" title="No favourites yet" text="Press the star beside a picture you like, and it’s kept here." /> : <Miss icon="images" title="Nothing here yet" text="Every picture Forge makes is kept here, by day." />}
           </div>
         </div>
+        <ToTop of={box} />
       </div>
       {several ? <Several list={list} all={items.length} leave={() => setChosen(new Set())} every={() => setChosen(new Set(items.map((i) => i.key)))} /> : now ? <Details key={now.key} p={now} open={() => open(now)} /> : null}
     </>

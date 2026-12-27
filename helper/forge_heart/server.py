@@ -668,8 +668,9 @@ async def proxy(request: Request):
 # This PC's own window
 PAGE = Path(__file__).with_name("page")
 WEB = PAGE / "app"
+# Civitai's pictures: its picture address sends on to another of its own, which has changed before.
 GUARD = {"Cache-Control": "no-store", "X-Frame-Options": "DENY", "Referrer-Policy": "same-origin",
-         "Content-Security-Policy": "default-src 'none'; img-src 'self' data: blob: https://image.civitai.com; font-src 'self'; connect-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'"}
+         "Content-Security-Policy": "default-src 'none'; img-src 'self' data: blob: https://*.civitai.com; font-src 'self'; connect-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'"}
 
 
 async def home(request: Request):

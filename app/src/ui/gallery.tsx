@@ -10,7 +10,7 @@ import { isFav, removed, stars, viewing } from '@/lib/pictures';
 import type { Shot } from '@/lib/types';
 import { dayName, many, say } from '@/lib/words';
 
-import { Empty, Icon, Press, T, Wait } from './parts';
+import { Empty, Icon, Press, T, Wait, useToTop } from './parts';
 import { GUTTER, useC } from './theme';
 
 type Line = { key: string; day: string; shots: Shot[] } | { key: string; row: Shot[] };
@@ -51,6 +51,7 @@ export function Gallery({ folder, search, top, onPick, onHold, onDay, chosen, em
   const { width } = useWindowDimensions();
   const { name, got, again, more } = useFolder({ folder, search });
   const out = removed.useValue((r) => r.keys), starred = stars.useValue((s) => s.of);
+  const { list, button } = useToTop<Line>();
   const [pulled, setPulled] = useState(false);
   const across = Math.max(2, Math.floor(width / 200)), side = (width - (across - 1) * 3) / across;
   const all = got?.items, busy = !!got?.busy, on = !!onPick;
@@ -72,7 +73,8 @@ export function Gallery({ folder, search, top, onPick, onHold, onDay, chosen, em
   });
   const press = useCallback((i: Shot) => hands.current.press(i), []), hold = useCallback((i: Shot) => hands.current.hold(i), []);
   return (
-    <FlatList data={lines} keyExtractor={(l) => l.key} ListHeaderComponent={top} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" onEndReached={more} onEndReachedThreshold={1.2} initialNumToRender={6} windowSize={9}
+    <View style={{ flex: 1 }}>
+    <FlatList {...list} data={lines} keyExtractor={(l) => l.key} ListHeaderComponent={top} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" onEndReached={more} onEndReachedThreshold={1.2} initialNumToRender={6} windowSize={9}
       contentContainerStyle={{ paddingBottom: 24, flexGrow: 1 }}
       refreshControl={<RefreshControl refreshing={pulled} onRefresh={() => { setPulled(true); void again().finally(() => setPulled(false)); }} colors={[c.act]} progressBackgroundColor={c.up} tintColor={c.act} />}
       ListEmptyComponent={
@@ -91,6 +93,8 @@ export function Gallery({ folder, search, top, onPick, onHold, onDay, chosen, em
           <Tiles row={item.row} side={side} press={press} hold={onHold ? hold : undefined} on={on} picked={item.row.map((i) => (picked.has(i.key) ? 1 : 0)).join('')} fav={item.row.map((i) => (isFav(i, { of: starred }) ? 1 : 0)).join('')} />
         )
       } />
+    {button}
+    </View>
   );
 }
 

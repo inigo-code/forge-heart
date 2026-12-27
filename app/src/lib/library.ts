@@ -10,6 +10,8 @@ export type Kind = 'loras' | 'checkpoints' | 'embeddings';
 type Shelf = Record<Kind, Card[] | null> & { wildcards: string[] | null; modules: { name: string; path: string }[] | null; problem: unknown; reading: boolean };
 /** What's in Forge's model folders. Kept on the phone, so nine hundred LoRAs are there at once and checked behind. */
 export const library = store<Shelf>({ loras: disk.read('loras'), checkpoints: disk.read('checkpoints'), embeddings: disk.read('embeddings'), wildcards: null, modules: null, problem: null, reading: false });
+/** How each shelf is sorted and narrowed on the phone, kept between visits. */
+export const shelfView = store<{ kind: Kind; sort: 'name' | 'new' | 'size'; base: string; folder: string }>({ kind: 'loras', sort: 'name', base: '', folder: '' }, { name: 'shelf' });
 
 const readFor: Partial<Record<keyof Shelf, number>> = {};
 export async function readShelf(kind: Kind | 'modules' | 'wildcards', refresh = false) {

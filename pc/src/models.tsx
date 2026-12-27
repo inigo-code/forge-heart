@@ -14,7 +14,7 @@ import { power, show, useModel } from './acts';
 import { Civitai } from './civitai';
 import { Block, Numbered } from './ui/fields';
 import { Img, cardUrl } from './ui/files';
-import { B, Chips, Find, I, IB, Miss, Seg, Wait } from './ui/parts';
+import { B, Chips, Find, I, IB, Miss, Seg, ToTop, Wait } from './ui/parts';
 import { Pick } from './ui/pick';
 import { say, tell, tellProblem } from './ui/say';
 
@@ -28,7 +28,7 @@ export function ModelsView() {
 }
 function Shelf({ kind, head }: { kind: Kind; head: React.ReactNode }) {
   const v = shelf.useValue((s) => s), cards = useShelf(kind), on = link.useValue(forgeOn), problem = library.useValue((l) => l.problem), reading = library.useValue((l) => l.reading), now = link.useValue((l) => l.status?.checkpoint);
-  const tab = make.useValue((m) => (m.page === 'image' ? 'img2img' : 'txt2img')), prompt = String(useCore(tab, 'prompt').value ?? ''), [q, setQ] = useState('');
+  const tab = make.useValue((m) => (m.page === 'image' ? 'img2img' : 'txt2img')), prompt = String(useCore(tab, 'prompt').value ?? ''), [q, setQ] = useState(''), box = useRef<HTMLDivElement>(null);
   const used = useMemo(() => new Map(lorasIn(prompt).map((l) => [l.name.toLowerCase(), l.weight])), [prompt]);
   const [first] = useState(() => new Set(used.keys()));
   const count = (get: (c: Card) => string | null | undefined) => { const m = new Map<string, number>(); for (const c of cards ?? []) { const k = get(c); if (k) m.set(k, (m.get(k) ?? 0) + 1); } return [...m].sort((a, b) => b[1] - a[1]); };
@@ -61,12 +61,13 @@ function Shelf({ kind, head }: { kind: Kind; head: React.ReactNode }) {
               {bases.length ? <><h4>Made for</h4>{bases.map(([b, n]) => <Side key={b} icon="cube" text={b} n={n} on={v.base === b} go={() => shelf.set({ base: v.base === b ? '' : b })} />)}</> : null}
             </nav>
           ) : null}
-          <div className="gal scroll">
+          <div className="gal scroll" ref={box}>
             {shown.length ? <div className="crd">{shown.map((k) => <Tile key={k.name} k={k} kind={kind} here={k === chosen} lit={inUse(k) !== undefined} under={under(k)} look={look} twice={twice} />)}</div>
               : cards?.length ? <Miss title="Nothing by that name" text="Search looks at names, trigger words and folders." /> : !on ? <Miss title="Forge lists its models once it’s on"><B l onClick={() => void power('start')}>Start Forge</B></Miss> : problem ? <Miss title="The list didn’t load" text={say(problem)}><B q onClick={() => void readShelf(kind, true).catch(() => {})}>Try again</B></Miss>
                 : cards ? <Miss icon="cube" title={`No ${NOUN[kind]} yet`} text="Get some from Civitai, or put them in Forge’s own folder."><div className="q2"><B q onClick={() => show({ what: kind })}>Open the folder</B><B l onClick={() => shelf.set({ kind: 'civitai' })}>Look on Civitai</B></div></Miss> : <Wait />}
           </div>
         </div>
+        <ToTop of={box} />
       </div>
       {chosen ? <One key={chosen.name} kind={kind} k={chosen} /> : null}
     </>

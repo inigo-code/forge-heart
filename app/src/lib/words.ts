@@ -21,6 +21,7 @@ const WORDS: Record<string, string> = {
   'no-key': 'Civitai needs a key first. Give it one in Forge Heart on your PC, under Models.',
   'bad-key': 'Civitai doesn’t accept your key any more. Give it a new one in Forge Heart on your PC, under Models.',
   busy: 'It’s busy with something else. Try again in a moment.',
+  'site-busy': 'Civitai is busy just now. Try again in a moment.',
   'not-allowed': 'Its maker lets only some accounts download this one. Open its page on Civitai to see why.',
   'not-there': 'It isn’t there any more.',
   'not-safe': 'That model comes only in a format that can hide programs, so it wasn’t downloaded.',

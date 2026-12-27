@@ -1,9 +1,9 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useRef } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { ComponentRef, ReactNode, Ref } from 'react';
-import { ActivityIndicator, Dimensions, PixelRatio, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import type { PressableProps, ScrollViewProps, StyleProp, TextInputProps, TextProps, TextStyle, ViewStyle } from 'react-native';
-import Animated, { useAnimatedStyle, useDerivedValue, withTiming } from 'react-native-reanimated';
+import { ActivityIndicator, Dimensions, FlatList, PixelRatio, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import type { NativeScrollEvent, NativeSyntheticEvent, PressableProps, ScrollViewProps, StyleProp, TextInputProps, TextProps, TextStyle, ViewStyle } from 'react-native';
+import Animated, { FadeIn, FadeOut, useAnimatedStyle, useDerivedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { tick } from '@/lib/feel';
@@ -145,6 +145,26 @@ export function Scroll({ children, contentContainerStyle, foot, ref, ...rest }: 
   );
 }
 
+/** The way back up a long list. Give `list` to the list, and put `button` after it, inside the same box. It shows once you're a screen down. */
+export function useToTop<Item>(bottom = 16) {
+  const c = useC();
+  const ref = useRef<FlatList<Item>>(null), [far, setFar] = useState(false);
+  const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, layoutMeasurement } = e.nativeEvent;
+    setFar(contentOffset.y > layoutMeasurement.height);
+  }, []);
+  const up = useCallback((animated = true) => {
+    ref.current?.scrollToOffset({ offset: 0, animated });
+    if (!animated) setFar(false);
+  }, []);
+  const button = far ? (
+    <Animated.View entering={FadeIn.duration(120)} exiting={FadeOut.duration(120)} style={{ position: 'absolute', right: GUTTER, bottom }}>
+      <Press onPress={() => up()} accessibilityLabel="Back to the top" dim={0.75} style={[s.totop, { backgroundColor: c.up, borderColor: c.rule }]}><Icon name="caret-up" size={24} /></Press>
+    </Animated.View>
+  ) : null;
+  return { list: { ref, onScroll, scrollEventThrottle: 100 }, up, button };
+}
+
 /** One line of a list: a name, what it is set to, and an arrow, a switch or nothing. */
 export function Row({ title, sub, onPress, right, first, inset = GUTTER, danger, icon, tint }: {
   title: string; sub?: string | null; onPress?: () => void; right?: ReactNode; first?: boolean; inset?: number; danger?: boolean; icon?: IconName; tint?: boolean;
@@ -265,5 +285,6 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 62, gap: 14 },
   rowPress: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 62 },
   pick: { minHeight: 50, borderRadius: 10, flexDirection: 'row', alignItems: 'center', paddingLeft: 14, paddingRight: 12, gap: 6 },
+  totop: { width: 52, height: 52, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center', elevation: 4 },
   empty: { paddingHorizontal: 36, paddingVertical: 48, alignItems: 'center', gap: 8 },
 });
