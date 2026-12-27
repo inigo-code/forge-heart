@@ -124,7 +124,7 @@ function Done({ p, all, live }: { p: Made; all: Made[]; live: Job | null }) {
           {live ? <B onClick={() => ui.set({ picked: null })}>Show the one being made</B> : p.job.kind === 'extras' ? <>{source && lost !== a ? <IB icon="square-split-horizontal" label="Before and after" on={compare} onClick={() => setCompare(!compare)} /> : null}<B icon="folder-open" onClick={() => show({ key: p.key })}>Show in folder</B></> : <><B icon="paint-brush" onClick={() => void toImage(p)}>To Image</B><B icon="frame-corners" onClick={() => void toUpscale(p)}>Upscale</B></>}
           <IB icon="star" label={fav ? 'Take out of Favourites' : 'Add to Favourites'} aria-pressed={fav} fill={fav} lit={fav} onClick={() => void favourite([p], !fav)} />
           <IB icon="arrows-out" label="Fill the window" onClick={() => openViewer(all, p.key)} />
-          <Menu icon="dots-three-outline" label="More" items={pictureMenu(p)} />
+          <Menu icon="dots-three-outline" label="More" items={[...(p.job.asked ? [{ label: 'Make another', icon: 'arrows-clockwise', on: () => void tryAgain(p.job) }] : []), ...pictureMenu(p)]} />
         </div>
       </div>
     </>

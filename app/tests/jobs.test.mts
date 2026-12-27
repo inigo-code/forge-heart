@@ -30,24 +30,20 @@ test('partial and old job records stay renderable', () => {
 
 const phone = { id: 'phone', name: 'Phone' }, pc = { id: 'pc', name: 'This PC' };
 const at = (id: string, state: Job['state'], by = phone) => ({ id, state, by }) as Job;
-test('a job that finishes hands the screen to the next one from the same device', () => {
-  const next = (shown: string | null, follow: boolean, list: Job[]) => followStartedJob(shown, follow, list);
-  assert.deepEqual(next('one', true, [at('two', 'working'), at('one', 'done')]), { shown: 'two', follow: true });
-  assert.deepEqual(next('one', true, [at('two', 'working'), at('one', 'failed')]), { shown: 'two', follow: true });
-  assert.deepEqual(next('one', true, [at('two', 'queued'), at('one', 'working')]), { shown: 'one', follow: true });
-  assert.deepEqual(next('one', true, [at('two', 'queued'), at('one', 'done')]), { shown: 'one', follow: true });
-  assert.deepEqual(next('one', false, [at('two', 'working'), at('one', 'done')]), { shown: 'one', follow: false });
-  assert.deepEqual(next(null, true, [at('two', 'working')]), { shown: null, follow: true });
+test('a job that finishes hands the screen to the next one that starts, on the phone or the PC', () => {
+  const next = followStartedJob;
+  assert.equal(next('one', true, [at('two', 'working'), at('one', 'done')]), 'two');
+  assert.equal(next('one', true, [at('two', 'working'), at('one', 'failed')]), 'two');
+  assert.equal(next('one', true, [at('mine', 'working', pc), at('one', 'done')]), 'mine');
+  assert.equal(next('mine', true, [at('two', 'working'), at('mine', 'done', pc)]), 'two');
+  // It stays until something really starts, and while its own is still to be made.
+  assert.equal(next('one', true, [at('one', 'done')]), 'one');
+  assert.equal(next('one', true, [at('two', 'queued'), at('one', 'done')]), 'one');
+  assert.equal(next('one', true, [at('one', 'queued'), at('mine', 'working', pc)]), 'one');
 });
-test('your finished picture stays when the PC starts its own', () => {
-  let s = followStartedJob('one', true, [at('one', 'done')]);
-  assert.deepEqual(s, { shown: 'one', follow: false });
-  s = followStartedJob(s.shown, s.follow, [at('mine', 'working', pc), at('one', 'done')]);
-  assert.equal(s.shown, 'one');
-  // The PC's goes first, and yours still waits behind it.
-  s = followStartedJob('one', true, [at('two', 'queued'), at('mine', 'working', pc), at('one', 'done')]);
-  assert.deepEqual(s, { shown: 'one', follow: true });
-  assert.equal(followStartedJob('one', true, [at('two', 'working'), at('mine', 'done', pc), at('one', 'done')]).shown, 'two');
+test('a picture you opened yourself stays when another starts', () => {
+  assert.equal(followStartedJob('one', false, [at('two', 'working'), at('one', 'done')]), 'one');
+  assert.equal(followStartedJob(null, true, [at('two', 'working')]), null);
 });
 test('an adults-only reason and what was asked are kept', () => {
   const j = normaliseJob({ id: 'a', state: 'failed', problem: 'adults-only', asked: true });

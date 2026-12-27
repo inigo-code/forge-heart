@@ -1,5 +1,5 @@
 import { favour, removeAll } from '@/lib/folder';
-import { added, againJob, jobs, moveJob, stopJob } from '@/lib/jobs';
+import { added, againJob, forgetJob, jobs, moveJob, stopJob } from '@/lib/jobs';
 import { applyInfo, coreValue, imagePayloads, make, payload, readPreset, schemas, send, setCore, setPictures, undoable, upscalePayloads } from '@/lib/make';
 import { ask, check, forgeOn, link } from '@/lib/pc';
 import { viewing } from '@/lib/pictures';
@@ -79,6 +79,10 @@ export async function changeIt(j: Job) {
     const undo = await changeJob(j);
     toMake(pageOf(j.kind));
     tell(undo ? 'Make is set as it was for this one' : 'Make is still set as it was for this one', undo ? 'Undo' : undefined, undo ?? undefined);
+    if (j.state === 'failed') { // as on the phone: it's in Make now
+      ui.set({ picked: null });
+      await forgetJob(j.id).catch(() => {});
+    }
   } catch (e) {
     tellProblem(e);
   }

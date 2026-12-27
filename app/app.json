@@ -9,7 +9,7 @@
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#1c2833",
     "android": {
-      "versionCode": 9,
+      "versionCode": 10,
       "package": "com.inigocode.forgeheart",
       "adaptiveIcon": {
         "backgroundColor": "#24394a",
