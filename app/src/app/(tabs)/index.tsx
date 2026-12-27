@@ -67,7 +67,7 @@ export default function Make() {
     void generate().catch(tellProblem).finally(() => setSending(false));
   };
   const again = () => {
-    jobs.set({ shown: null });
+    jobs.set({ shown: null, follow: false });
     go();
   };
   return (

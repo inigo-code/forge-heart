@@ -16,7 +16,7 @@ import { confirm, tellProblem } from '@/ui/say';
 import { GUTTER, useC } from '@/ui/theme';
 
 const show = (j: Job) => {
-  jobs.set({ shown: j.id });
+  jobs.set({ shown: j.id, follow: false });
   router.dismissTo('/');
 };
 

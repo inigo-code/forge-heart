@@ -15,8 +15,10 @@ type Jobs = {
   now: { id: string; progress: Progress; preview: string | null } | null;
   /** The job Make is showing, while it's made and until you go back to your prompt. */
   shown: string | null;
+  /** True when the shown job was started here or opened from its live progress bar. Manual History/Queue picks do not move when another job starts. */
+  follow: boolean;
 };
-export const jobs = store<Jobs>({ list: [], read: false, now: null, shown: null });
+export const jobs = store<Jobs>({ list: [], read: false, now: null, shown: null, follow: false });
 
 export const busy = (j: Job) => j.state === 'queued' || j.state === 'working';
 const STATES = new Set<Job['state']>(['queued', 'working', 'done', 'failed', 'stopped']);
@@ -69,13 +71,14 @@ export function normaliseJob(raw: unknown): Job | null {
 const seen = new Map<string, Job['state']>();
 
 /** Follow the queue when the job on screen finishes and the next one starts. A finished job opened from History/Queue is left alone. */
-export function followStartedJob(shown: string | null, previous: Job[], next: Job[]): string | null {
-  if (!shown) return null;
+export function followStartedJob(shown: string | null, follow: boolean, previous: Job[], next: Job[]): string | null {
+  if (!shown || !follow) return shown;
+  const active = next.find((job) => job.state === 'working');
+  if (!active) return shown;
+  if (active.id === shown) return shown;
   const before = previous.find((job) => job.id === shown);
   const after = next.find((job) => job.id === shown);
-  if (!before || !after || !busy(before) || busy(after)) return shown;
-  const active = next.find((job) => job.state === 'working');
-  return active?.id ?? shown;
+  return before && busy(before) || after && !busy(after) ? active.id : shown;
 }
 
 /** Which list this is. The PC gives it a new name each time something in it changes, so an unchanged one isn't sent again. */
@@ -98,7 +101,7 @@ export async function readJobs() {
   const next = list.map((j) => settle(old.get(j.id), j));
   jobs.set((s) => ({
     list: next.length === s.list.length && next.every((j, k) => j === s.list[k]) ? s.list : next,
-    shown: followStartedJob(s.shown, previous, next),
+    shown: followStartedJob(s.shown, s.follow, previous, next),
     read: true,
   }));
 }
@@ -145,7 +148,7 @@ export const lookNow = () => kick();
 export function added(list: unknown[]) {
   const clean = list.map(normaliseJob).filter((job): job is Job => !!job);
   if (!clean.length) return;
-  jobs.set((s) => ({ list: [...[...clean].reverse(), ...s.list.filter((j) => !clean.some((n) => n.id === j.id))], shown: clean[0]!.id }));
+  jobs.set((s) => ({ list: [...[...clean].reverse(), ...s.list.filter((j) => !clean.some((n) => n.id === j.id))], shown: clean[0]!.id, follow: true }));
   clean.forEach((j) => seen.set(j.id, j.state));
   edition = '';
   kick();
@@ -156,6 +159,6 @@ export async function stopJob(id: string, action: 'stop' | 'skip' = 'stop') {
 }
 export async function forgetJobs(ids: string[]) {
   await Promise.all(ids.map((id) => ask(`/fh/jobs/${id}`, { method: 'DELETE' })));
-  jobs.set((s) => ({ list: s.list.filter((j) => !ids.includes(j.id)), shown: s.shown && ids.includes(s.shown) ? null : s.shown }));
+  jobs.set((s) => ({ list: s.list.filter((j) => !ids.includes(j.id)), shown: s.shown && ids.includes(s.shown) ? null : s.shown, follow: s.shown && ids.includes(s.shown) ? false : s.follow }));
 }
 export const forgetJob = (id: string) => forgetJobs([id]);

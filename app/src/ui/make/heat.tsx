@@ -42,7 +42,7 @@ export function Heat({ job, small }: { job: Job; small?: boolean }) {
         <Animated.View style={[{ position: 'absolute', top: 0, bottom: 0, left: 0, width: w, backgroundColor: c.low, borderLeftWidth: 3, borderLeftColor: part > 0 ? '#fff' : 'transparent' }, cover]} />
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingLeft: 16, paddingRight: 6 }}>
-        {small ? <Press onPress={() => { jobs.set({ shown: job.id }); router.navigate('/'); }} style={{ flex: 1, paddingVertical: 8 }} accessibilityLabel="Show the picture being made">{words}</Press> : <View style={{ flex: 1, paddingVertical: 8 }}>{words}</View>}
+        {small ? <Press onPress={() => { jobs.set({ shown: job.id, follow: true }); router.navigate('/'); }} style={{ flex: 1, paddingVertical: 8 }} accessibilityLabel="Show the picture being made">{words}</Press> : <View style={{ flex: 1, paddingVertical: 8 }}>{words}</View>}
         {!queued && job.count > 1 && !small ? <Press onPress={act('skip')} style={{ minHeight: 48, paddingHorizontal: 14, justifyContent: 'center' }}><T v="strong">Skip</T></Press> : null}
         <Press onPress={act('stop')} style={{ minHeight: 48, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 7 }}><Icon name="stop" filled size={20} /><T v="strong">Stop</T></Press>
       </View>

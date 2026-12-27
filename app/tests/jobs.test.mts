@@ -37,10 +37,14 @@ test('a job that finishes hands the screen to the next running job', () => {
     { id: 'one', state: 'done' },
     { id: 'two', state: 'working' },
   ] as Job[];
-  assert.equal(followStartedJob('one', before, after), 'two');
-  assert.equal(followStartedJob('two', before, after), 'two');
-  assert.equal(followStartedJob('older', [ { id: 'older', state: 'done' } ] as Job[], after), 'older');
-  assert.equal(followStartedJob(null, before, after), null);
+  assert.equal(followStartedJob('one', true, before, after), 'two');
+  assert.equal(followStartedJob('two', true, before, after), 'two');
+  assert.equal(followStartedJob('one', false, before, after), 'one');
+  assert.equal(followStartedJob('older', true, [ { id: 'older', state: 'done' } ] as Job[], after), 'older');
+  assert.equal(followStartedJob(null, true, before, after), null);
+  const queued = [{ id: 'one', state: 'done' }, { id: 'two', state: 'queued' }] as Job[];
+  const started = [{ id: 'one', state: 'done' }, { id: 'two', state: 'working' }] as Job[];
+  assert.equal(followStartedJob('one', true, queued, started), 'two');
 });
 
 test('valid job records keep their identity and metadata', () => {

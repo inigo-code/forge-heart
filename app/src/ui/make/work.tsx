@@ -38,17 +38,17 @@ export function Work({ job, onAgain }: { job: Job; onAgain: () => void }) {
     if (Number.isInteger(seed) && seed >= 0 && make.get().lastSeed !== seed) make.set({ lastSeed: seed });
   }, [info?.Seed]);
 
-  const back = () => jobs.set({ shown: null });
+  const back = () => jobs.set({ shown: null, follow: false });
   // Its last picture was deleted: nothing is left to look at here.
   const gone = !going && job.images.length > 0 && !images.length;
   useEffect(() => {
-    if (gone) jobs.set({ shown: null });
+    if (gone) jobs.set({ shown: null, follow: false });
   }, [gone]);
   // The phone's own back button goes to the controls as well, not out of the app.
   const front = useIsFocused();
   useEffect(() => {
     if (going || !front) return;
-    const b = BackHandler.addEventListener('hardwareBackPress', () => (jobs.set({ shown: null }), true));
+    const b = BackHandler.addEventListener('hardwareBackPress', () => (jobs.set({ shown: null, follow: false }), true));
     return () => b.remove();
   }, [going, front]);
   const view = () => {
