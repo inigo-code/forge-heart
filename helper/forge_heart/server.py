@@ -309,7 +309,11 @@ async def job_list(request: Request):
         return fail("forge-off", 503)
     if body["kind"] != "extras":
         prompts.add(str(body["payload"].get("prompt") or ""), str(body["payload"].get("negative_prompt") or ""))
-    return JSONResponse(out(jobs.add(body["kind"], body["payload"], {k: request.state.device[k] for k in ("id", "name")})), status_code=201)
+    return JSONResponse(out(jobs.add(body["kind"], body["payload"], who(request), body.get("make") if isinstance(body.get("make"), dict) else None)), status_code=201)
+
+
+def who(request: Request) -> dict:
+    return {k: request.state.device[k] for k in ("id", "name")}
 
 
 @api()
@@ -324,8 +328,24 @@ async def job_one(request: Request):
 
 @api()
 async def job_do(request: Request):
-    ok = await jobs.stop(request.path_params["id"], skip=request.path_params["action"] == "skip")
+    jid, action = request.path_params["id"], request.path_params["action"]
+    if action == "again":
+        new = jobs.again(jid, who(request))
+        return JSONResponse(out(new), status_code=201) if new else fail("gone", 404)
+    if action in ("first", "back"):
+        ok = getattr(jobs, action)(jid)
+    elif action in ("stop", "skip"):
+        ok = await jobs.stop(jid, skip=action == "skip")
+    else:
+        return fail("unknown", 404)
     return JSONResponse({"ok": ok}) if ok else fail("gone", 404)
+
+
+@api()
+async def job_asked(request: Request):
+    """What Make was set to when it was asked for."""
+    kept = jobs.asked(request.path_params["id"]) if jobs.find(request.path_params["id"]) else None
+    return JSONResponse({"make": kept.get("make") or {}}) if kept else fail("gone", 404)
 
 
 # Library
@@ -981,7 +1001,7 @@ app = Starlette(lifespan=life, routes=[
     Route("/fh/preset", presets, methods=G), Route("/fh/preset", preset, methods=P),
     Route("/fh/settings", settings, methods=["GET", "POST"]),
     Route("/fh/jobs", job_list, methods=["GET", "POST"]), Route("/fh/jobs/{id}", job_one, methods=D),
-    Route("/fh/jobs/{id}/{action}", job_do, methods=P),
+    Route("/fh/jobs/{id}/asked", job_asked, methods=G), Route("/fh/jobs/{id}/{action}", job_do, methods=P),
     Route("/fh/models/{kind}", models, methods=G), Route("/fh/models/{kind}/preview", model_preview, methods=G),
     Route("/fh/gallery", gallery, methods=G), Route("/fh/file/{key}", file, methods=D), Route("/fh/files/remove", remove_files, methods=P),
     Route("/fh/favourite", favourite, methods=P), Route("/fh/prompts", prompt_list, methods=G), Route("/fh/prompts/{id}", prompt_one, methods=["DELETE"]),

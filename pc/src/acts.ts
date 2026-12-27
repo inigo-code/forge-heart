@@ -1,10 +1,11 @@
 import { favour, removeAll } from '@/lib/folder';
-import { added, jobs } from '@/lib/jobs';
+import { added, againJob, jobs, moveJob, stopJob } from '@/lib/jobs';
 import { applyInfo, coreValue, imagePayloads, make, payload, readPreset, schemas, send, setCore, setPictures, undoable, upscalePayloads } from '@/lib/make';
 import { ask, check, forgeOn, link } from '@/lib/pc';
 import { viewing } from '@/lib/pictures';
 import type { Seen } from '@/lib/pictures';
 import type { Job, Source } from '@/lib/types';
+import { changeJob, pageOf, settingsFor } from '@/lib/sync';
 import { finishTyping } from '@/lib/typing';
 import { many, plain } from '@/lib/words';
 
@@ -26,7 +27,7 @@ export async function power(action: 'start' | 'stop') {
     return false;
   }
 }
-export const askToStop = () => confirm({ title: 'Stop Forge?', text: jobs.get().list.some((j) => j.state === 'working' || j.state === 'queued') ? 'The pictures being made and waiting stop too.' : 'Starting it again takes about half a minute.', yes: 'Stop Forge', danger: true, onYes: () => void power('stop') });
+export const askToStop = () => confirm({ title: 'Stop Forge?', text: jobs.get().list.some((j) => j.state === 'working' || j.state === 'queued') ? 'The one being made stops. What’s waiting goes on once Forge is started again.' : 'Starting it again takes about half a minute.', yes: 'Stop Forge', danger: true, onYes: () => void power('stop') });
 
 // ---- Making pictures
 /** Why what's on the page can't be made yet. */
@@ -52,10 +53,10 @@ export async function generate(): Promise<void> {
   if (sending) return;
   sending = true;
   const m = make.get(), kind = m.page === 'text' ? 'txt2img' : m.page === 'image' ? 'img2img' : 'extras';
-  const bodies = kind === 'txt2img' ? [payload('txt2img')] : kind === 'img2img' ? imagePayloads() : upscalePayloads(m.upscale), sent: Job[] = [];
+  const bodies = kind === 'txt2img' ? [payload('txt2img')] : kind === 'img2img' ? imagePayloads() : upscalePayloads(m.upscale), set = settingsFor(kind), sent: Job[] = [];
   try {
     for (const [k, b] of bodies.entries()) {
-      const j = await send(kind, b);
+      const j = await send(kind, b, set);
       sent.push(j);
       if (kind === 'extras') before.set((x) => ({ of: Object.fromEntries([...Object.entries(x.of).slice(-60), [j.id, m.upscale.pictures[k]!]]) }));
     }
@@ -65,6 +66,21 @@ export async function generate(): Promise<void> {
     added(sent);
     sending = false;
     if (sent.length) ui.set({ picked: null, paint: false });
+  }
+}
+
+// ---- What's in the queue
+export const tryAgain = (j: Job) => againJob(j.id).then(() => ui.set({ picked: null, paint: false })).catch(tellProblem);
+export const makeNext = (j: Job) => moveJob(j.id, 'first').catch(tellProblem);
+export const takeOut = (j: Job) => stopJob(j.id).then(() => tell('Taken out of the queue', 'Undo', () => void moveJob(j.id, 'back').catch(tellProblem))).catch(tellProblem);
+/** Make's settings as they were for this one. */
+export async function changeIt(j: Job) {
+  try {
+    const undo = await changeJob(j);
+    toMake(pageOf(j.kind));
+    tell(undo ? 'Make is set as it was for this one' : 'Make is still set as it was for this one', undo ? 'Undo' : undefined, undo ?? undefined);
+  } catch (e) {
+    tellProblem(e);
   }
 }
 

@@ -7,7 +7,7 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { jobs, stopJob } from '@/lib/jobs';
 import { link } from '@/lib/pc';
 import type { Job } from '@/lib/types';
-import { left, spaceNote } from '@/lib/words';
+import { held, left } from '@/lib/words';
 import { Icon, Press, T } from '@/ui/parts';
 import { tellProblem } from '@/ui/say';
 import { HEAT, useC } from '@/ui/theme';
@@ -26,10 +26,10 @@ export function Heat({ job, small }: { job: Job; small?: boolean }) {
   }, [part, at]);
   const cover = useAnimatedStyle(() => ({ transform: [{ translateX: at.get() * w }] }));
 
-  const drive = link.useValue((l) => l.status?.drive), queued = job.state === 'queued', stuck = queued && drive?.full ? drive : null;
+  const status = link.useValue((l) => l.status), queued = job.state === 'queued', stuck = queued ? held(status) : null;
   const steps = p?.steps ?? 0, on = !queued && part > 0 && steps > 0;
-  const title = stuck ? 'Waiting for room' : queued ? 'Waiting its turn' : job.kind === 'extras' ? 'Upscaling' : on ? `Step ${Math.min(steps, (p?.step ?? 0) + 1)} of ${steps}` : 'Getting ready';
-  const rest = stuck ? spaceNote(stuck) : queued ? null : on && p?.eta ? left(p.eta) : job.kind === 'extras' ? 'Large pictures take a minute or two' : 'Loading the model can take a minute';
+  const title = stuck ? stuck.title : queued ? 'Waiting its turn' : job.kind === 'extras' ? 'Upscaling' : on ? `Step ${Math.min(steps, (p?.step ?? 0) + 1)} of ${steps}` : 'Getting ready';
+  const rest = stuck ? stuck.text : queued ? null : on && p?.eta ? left(p.eta) : job.kind === 'extras' ? 'Large pictures take a minute or two' : 'Loading the model can take a minute';
   const sub = [rest, (p?.rounds ?? 0) > 1 ? `part ${(p?.round ?? 0) + 1} of ${p?.rounds}` : null, waiting && !queued ? `${waiting} waiting` : null].filter(Boolean).join(', ');
   const act = (what: 'stop' | 'skip') => () => void stopJob(job.id, what).catch(tellProblem);
   const words = <><T v="strong">{title}</T>{sub ? <T v="small" numberOfLines={2}>{sub}</T> : null}</>;
@@ -42,10 +42,11 @@ export function Heat({ job, small }: { job: Job; small?: boolean }) {
         </Svg>
         <Animated.View style={[{ position: 'absolute', top: 0, bottom: 0, left: 0, width: w, backgroundColor: c.low, borderLeftWidth: 3, borderLeftColor: part > 0 ? '#fff' : 'transparent' }, cover]} />
       </View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingLeft: 16, paddingRight: 6 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingLeft: 16, paddingRight: stuck && small ? 16 : 6 }}>
         {small ? <Press onPress={() => { jobs.set({ shown: job.id, follow: true }); router.navigate('/'); }} style={{ flex: 1, paddingVertical: 8 }} accessibilityLabel="Show the picture being made">{words}</Press> : <View style={{ flex: 1, paddingVertical: 8 }}>{words}</View>}
         {!queued && job.count > 1 && !small ? <Press onPress={act('skip')} style={{ minHeight: 48, paddingHorizontal: 14, justifyContent: 'center' }}><T v="strong">Skip</T></Press> : null}
-        <Press onPress={act('stop')} style={{ minHeight: 48, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 7 }}><Icon name="stop" filled size={20} /><T v="strong">Stop</T></Press>
+        {/* With all of them held, nothing is being made to stop. The queue takes one out, and can put it back. */}
+        {stuck && small ? null : <Press onPress={act('stop')} style={{ minHeight: 48, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 7 }}><Icon name="stop" filled size={20} /><T v="strong">Stop</T></Press>}
       </View>
     </View>
   );

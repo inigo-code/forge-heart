@@ -103,11 +103,11 @@ export function Pick(p: One | Many) {
   );
 }
 /** The same list from any button: a menu. */
-export function Menu({ items, label, children, icon, title }: { items: { label: string; icon?: string; danger?: boolean; on: () => void }[]; label: string; children?: ReactNode; icon?: string; title?: string }) {
+export function Menu({ items, label, children, icon, title, look }: { look?: string; items: { label: string; icon?: string; danger?: boolean; on: () => void }[]; label: string; children?: ReactNode; icon?: string; title?: string }) {
   const [from, setFrom] = useState<DOMRect | null>(null), close = useRef(() => setFrom(null)).current;
   return (
     <>
-      <button type="button" className={children ? 'b' : 'ib'} aria-haspopup="menu" aria-label={label} title={title ?? (children ? undefined : label)} onClick={(e) => setFrom(from ? null : e.currentTarget.getBoundingClientRect())}>{icon ? <I n={icon} /> : null}{children}</button>
+      <button type="button" className={look ?? (children ? 'b' : 'ib')} aria-haspopup="menu" aria-label={label} title={title ?? (children ? undefined : label)} onClick={(e) => setFrom(from ? null : e.currentTarget.getBoundingClientRect())}>{icon ? <I n={icon} /> : null}{children}</button>
       {from ? <Pop from={from} onClose={close} width={230} label={label}><div className="opts" role="menu" onKeyDown={(e) => { const s = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0; if (!s) return; e.preventDefault(); const a = [...e.currentTarget.querySelectorAll('button')]; a[(a.indexOf(document.activeElement as HTMLButtonElement) + s + a.length) % a.length]?.focus(); }}>{items.map((i, n) => <button type="button" role="menuitem" key={i.label} autoFocus={!n} className={i.danger ? 'bad' : ''} onPointerMove={(e) => e.currentTarget.focus()} onClick={() => { close(); i.on(); }}>{i.icon ? <I n={i.icon} /> : null}{i.label}</button>)}</div></Pop> : null}
     </>
   );

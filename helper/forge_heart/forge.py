@@ -103,6 +103,7 @@ class Forge:
         return out
 
     _ended_by_us = True
+    stopped_at = 0.0  # when it was last stopped on purpose
 
     def since(self) -> int | None:
         """When Forge was started, by us or on the PC."""
@@ -169,7 +170,7 @@ class Forge:
                     pass
         if not roots:
             return False
-        self.stopping = True
+        self.stopping, self.stopped_at = True, time.time()
         doomed = [q for r in roots for q in [r, *r.children(recursive=True)]]  # the script first, or it could start Forge again
         for q in doomed:
             try:

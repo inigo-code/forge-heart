@@ -1,7 +1,7 @@
 import { useFonts } from 'expo-font';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { NavigationBar } from 'expo-navigation-bar';
-import { Stack } from 'expo-router';
+import { Stack, router } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
@@ -13,14 +13,15 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { tidy } from '@/lib/files';
 import { search } from '@/lib/find';
-import { jobs, useJobs } from '@/lib/jobs';
+import { jobs, useJobs, wentWrong } from '@/lib/jobs';
 import { readSchemas } from '@/lib/make';
 import { forgeOn, link, useWatch } from '@/lib/pc';
 import { prefs } from '@/lib/prefs';
 import { useSync } from '@/lib/sync';
+import { JOB } from '@/lib/words';
 import { Pairing } from '@/ui/pairing';
 import { PictureSheet } from '@/ui/pictureSheet';
-import { Notes, Questions } from '@/ui/say';
+import { Notes, Questions, tell } from '@/ui/say';
 import { useC } from '@/ui/theme';
 import { WhatsNew } from '@/ui/whatsNew';
 
@@ -51,6 +52,12 @@ function Awake() {
 function Keeper() {
   useWatch(search);
   useJobs();
+  useEffect(() => {
+    // One that went wrong while the next is already on screen would otherwise pass by unseen.
+    wentWrong.say = (j) => {
+      if (jobs.get().shown !== j.id) tell(JOB[j.problem ?? 'unknown'][0], 'See why', () => { jobs.set({ shown: j.id, follow: false }); router.dismissTo('/'); });
+    };
+  }, []);
   useSync();
   const on = link.useValue(forgeOn), boot = link.useValue((l) => l.status?.boot ?? -1);
   useEffect(() => {

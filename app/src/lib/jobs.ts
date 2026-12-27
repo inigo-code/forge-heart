@@ -15,14 +15,14 @@ type Jobs = {
   now: { id: string; progress: Progress; preview: string | null } | null;
   /** The job Make is showing, while it's made and until you go back to your prompt. */
   shown: string | null;
-  /** True when the shown job was started here or opened from its live progress bar. Manual History/Queue picks do not move when another job starts. */
+  /** True when the shown job was started here or opened from its live progress bar, until nothing more from the same place waits behind it. Manual History/Queue picks do not move when another job starts. */
   follow: boolean;
 };
 export const jobs = store<Jobs>({ list: [], read: false, now: null, shown: null, follow: false });
 
 export const busy = (j: Job) => j.state === 'queued' || j.state === 'working';
 const STATES = new Set<Job['state']>(['queued', 'working', 'done', 'failed', 'stopped']);
-const PROBLEMS = new Set<NonNullable<Job['problem']>>(['memory', 'space', 'missing', 'lost', 'interrupted', 'picture', 'unknown']);
+const PROBLEMS = new Set<NonNullable<Job['problem']>>(['memory', 'space', 'missing', 'lost', 'interrupted', 'picture', 'adults-only', 'unknown']);
 const positive = (value: unknown, fallback = 0) => Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : fallback;
 
 /** Older helpers and interrupted saves can leave partial job objects. Normalize at the boundary so list, image and queue screens never crash. */
@@ -64,22 +64,26 @@ export function normaliseJob(raw: unknown): Job | null {
     count: Math.max(1, positive(value.count, 1)),
     ...(typeof value.hires === 'boolean' ? { hires: value.hires } : {}),
     by,
+    ...(value.asked === true ? { asked: true } : {}),
     ...(problem ? { problem } : {}),
   };
 }
 
 const seen = new Map<string, Job['state']>();
 
-/** Follow the queue when the job on screen finishes and the next one starts. A finished job opened from History/Queue is left alone. */
-export function followStartedJob(shown: string | null, follow: boolean, previous: Job[], next: Job[]): string | null {
-  if (!shown || !follow) return shown;
-  const active = next.find((job) => job.state === 'working');
-  if (!active) return shown;
-  if (active.id === shown) return shown;
-  const before = previous.find((job) => job.id === shown);
-  const after = next.find((job) => job.id === shown);
-  return before && busy(before) || after && !busy(after) ? active.id : shown;
+/** Follow the queue when the job on screen finishes and the next one from the same device starts. Once none of those is left, the
+ * finished picture stays: what another device starts later doesn't take its place. One opened from History/Queue is left alone. */
+export function followStartedJob(shown: string | null, follow: boolean, next: Job[]): { shown: string | null; follow: boolean } {
+  const now = follow ? next.find((job) => job.id === shown) : undefined;
+  if (!now || busy(now)) return { shown, follow };
+  const ours = next.filter((job) => busy(job) && job.by?.id === now.by?.id), active = ours.find((job) => job.state === 'working');
+  return { shown: active ? active.id : shown, follow: ours.length > 0 };
 }
+/** Taken out of the queue before it began. */
+export const takenOut = (j: Job) => j.state === 'stopped' && !j.started;
+
+/** Each app's way of saying that one went wrong while something else is on screen. */
+export const wentWrong = { say: (_: Job) => {} };
 
 /** Which list this is. The PC gives it a new name each time something in it changes, so an unchanged one isn't sent again. */
 let edition = '';
@@ -90,8 +94,10 @@ export async function readJobs() {
   if (!Array.isArray(got)) edition = got.rev;
   if (!Array.isArray(raw)) return;
   const list = raw.map(normaliseJob).filter((job): job is Job => !!job);
+  const wrong: Job[] = [];
   for (const j of list) {
     const before = seen.get(j.id);
+    if (before && before !== 'failed' && j.state === 'failed') wrong.push(j);
     if (before && (before === 'queued' || before === 'working') && (j.state === 'done' || j.state === 'failed')) done(j.state === 'done');
   }
   seen.clear();
@@ -101,9 +107,10 @@ export async function readJobs() {
   const next = list.map((j) => settle(old.get(j.id), j));
   jobs.set((s) => ({
     list: next.length === s.list.length && next.every((j, k) => j === s.list[k]) ? s.list : next,
-    shown: followStartedJob(s.shown, s.follow, previous, next),
+    ...followStartedJob(s.shown, s.follow, next),
     read: true,
   }));
+  if (wrong[0]) wentWrong.say(wrong[0]);
 }
 
 /** How far the one being made is. Says whether it still is, and whether something else in the queue has changed. */
@@ -152,6 +159,15 @@ export function added(list: unknown[]) {
   clean.forEach((j) => seen.set(j.id, j.state));
   edition = '';
   kick();
+}
+/** The same once more, exactly as it was asked for then. */
+export async function againJob(id: string) {
+  added([await ask<Job>(`/fh/jobs/${id}/again`, { method: 'POST' })]);
+}
+/** Makes a waiting one the next, or puts back one that was taken out. */
+export async function moveJob(id: string, action: 'first' | 'back') {
+  await ask(`/fh/jobs/${id}/${action}`, { method: 'POST' });
+  await readJobs();
 }
 export async function stopJob(id: string, action: 'stop' | 'skip' = 'stop') {
   await ask(`/fh/jobs/${id}/${action}`, { method: 'POST' });

@@ -4,15 +4,15 @@ import type { ErrorBoundaryProps } from 'expo-router';
 import { FlatList, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { busy, forgetJob, forgetJobs, jobs, stopJob } from '@/lib/jobs';
+import { busy, forgetJob, forgetJobs, jobs, moveJob, stopJob, takenOut } from '@/lib/jobs';
 import { link, pictureOf } from '@/lib/pc';
 import { removed } from '@/lib/pictures';
 import type { Job } from '@/lib/types';
-import { JOB, ago, many } from '@/lib/words';
+import { JOB, ago, held, many } from '@/lib/words';
 import { Heat } from '@/ui/make/heat';
 import { Prompt } from '@/ui/make/prompt';
-import { Button, Empty, IconButton, Page, Press, T, Top, Wait } from '@/ui/parts';
-import { confirm, tellProblem } from '@/ui/say';
+import { Button, Empty, Icon, IconButton, Page, Press, T, Top, Wait } from '@/ui/parts';
+import { confirm, tell, tellProblem } from '@/ui/say';
 import { GUTTER, useC } from '@/ui/theme';
 
 const show = (j: Job) => {
@@ -41,22 +41,24 @@ export default function Queue() {
   const now = list.find((j) => j.state === 'working');
   const waiting = list.filter((j) => j.state === 'queued').reverse();
   const past = list.filter((j) => !busy(j));
-  const full = link.useValue((l) => !!l.status?.drive?.full), top = now ?? (full ? waiting[0] : undefined); // a full drive keeps all of them waiting, and the bar says so
+  const stuck = link.useValue((l) => !!held(l.status)), top = now ?? (stuck ? waiting[0] : undefined); // what keeps them all waiting is said on the bar
   const clear = () => confirm({ title: 'Clear the finished ones?', text: 'Only this list is cleared. The pictures stay on your PC.', yes: 'Clear', onYes: () => void forgetJobs(past.map((j) => j.id)).catch(tellProblem) });
   const stopAll = () => confirm({ title: `Remove ${many(waiting.length, 'waiting job')}?`, text: 'The one being made now carries on.', yes: 'Remove', danger: true, onYes: () => void Promise.all(waiting.map((j) => stopJob(j.id))).catch(tellProblem) });
+  const takeOut = (j: Job) => void stopJob(j.id).then(() => tell('Taken out of the queue', 'Undo', () => void moveJob(j.id, 'back').catch(tellProblem))).catch(tellProblem);
   const line = (j: Job, first: boolean) => {
     const images = j.images.filter((i) => !gone.has(i.key));
-    const text = j.state === 'failed' ? JOB[j.problem ?? 'unknown'][0] : j.state === 'stopped' ? (images.length ? `Stopped, ${many(images.length, 'picture')} kept` : 'Stopped') : j.state === 'queued' ? many(j.count, 'picture') : many(images.length, 'picture');
+    const text = j.state === 'failed' ? JOB[j.problem ?? 'unknown'][0] : j.state === 'stopped' ? (images.length ? `Stopped, ${many(images.length, 'picture')} kept` : takenOut(j) ? 'Taken out' : 'Stopped') : j.state === 'queued' ? many(j.count, 'picture') : images.length ? many(images.length, 'picture') : 'No picture left';
     return (
       <View style={{ flexDirection: 'row', alignItems: 'center', marginHorizontal: GUTTER, borderTopWidth: first ? 0 : 1, borderTopColor: c.line, gap: 6 }}>
         <Press onPress={() => show(j)} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, minHeight: 88 }}>
-          <View style={{ width: 64, height: 64, borderRadius: 9, overflow: 'hidden', backgroundColor: c.low }}>{images[0] ? <Image source={pictureOf(images[0].key, 240)} style={{ flex: 1 }} contentFit="cover" /> : null}</View>
+          <View style={{ width: 64, height: 64, borderRadius: 9, overflow: 'hidden', backgroundColor: c.low }}>{images[0] ? <Image source={pictureOf(images[0].key, 240)} style={{ flex: 1 }} contentFit="cover" /> : <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Icon name={j.state === 'failed' ? 'warning-circle' : j.state === 'stopped' ? 'stop' : j.state === 'done' ? 'image' : 'clock'} filled={j.state === 'failed' || j.state === 'stopped'} size={24} color={j.state === 'failed' ? c.bad : c.mute} /></View>}</View>
           <View style={{ flex: 1, gap: 3 }}>
             {j.kind === 'extras' ? <T v="body">Upscaled</T> : <Prompt text={j.prompt} lines={2} empty="No prompt" />}
             <T v="small" color={j.state === 'failed' ? c.bad : c.mute}>{[text, j.ended ? ago(j.ended).replace('Just', 'just') : null].filter(Boolean).join(', ')}</T>
           </View>
         </Press>
-        <IconButton icon="x" size={20} color={c.mute} label={j.state === 'queued' ? 'Take out of the queue' : 'Clear from this list'} onPress={() => void (j.state === 'queued' ? stopJob(j.id) : forgetJob(j.id)).catch(tellProblem)} />
+        {j.state === 'queued' && !first ? <IconButton icon="skip-forward" size={20} color={c.mute} label="Make this one next" onPress={() => void moveJob(j.id, 'first').catch(tellProblem)} /> : null}
+        <IconButton icon="x" size={20} color={c.mute} label={j.state === 'queued' ? 'Take out of the queue' : 'Clear from this list'} onPress={() => (j.state === 'queued' ? takeOut(j) : void forgetJob(j.id).catch(tellProblem))} />
       </View>
     );
   };

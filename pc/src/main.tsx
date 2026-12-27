@@ -7,7 +7,7 @@ import './style.css';
 import { StrictMode, useEffect, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 
-import { useJobs } from '@/lib/jobs';
+import { busy, jobs, useJobs, wentWrong } from '@/lib/jobs';
 import { make, readPreset, readSchemas, schemas, setPictures } from '@/lib/make';
 import { ask, forgeOn, link, pc, useWatch } from '@/lib/pc';
 import { prefs } from '@/lib/prefs';
@@ -28,7 +28,7 @@ import { back, toMake, ui } from './state';
 import type { View } from './state';
 import { DRAG, sendFiles } from './ui/files';
 import { I, Miss, Wait } from './ui/parts';
-import { Says, tell, tellProblem } from './ui/say';
+import { Says, jobProblem, tell, tellProblem } from './ui/say';
 import { Viewer } from './ui/viewer';
 
 // This window speaks to its own PC only, never to the other addresses a phone would try.
@@ -53,6 +53,12 @@ function useLook() {
 function Keeper() {
   useWatch();
   useJobs();
+  useEffect(() => {
+    // One that went wrong while something else is looked at would otherwise pass by unseen.
+    wentWrong.say = (j) => {
+      if (ui.get().view !== 'make' || ui.get().picked || jobs.get().list.some(busy)) tell(jobProblem(j.problem)[0], 'See why', () => { ui.set({ view: 'make', panel: [], picked: `job:${j.id}`, paint: false }); });
+    };
+  }, []);
   useSync(true);
   const on = link.useValue(forgeOn), boot = link.useValue((l) => l.status?.boot ?? -1), ready = schemas.useValue((s) => !!s.txt2img && !!s.img2img), pending = ui.useValue((u) => u.pending), failed = link.useValue((l) => l.status?.forge.state === 'off' && !!l.status.forge.failed), removed = link.useValue((l) => l.removed);
   useLook();

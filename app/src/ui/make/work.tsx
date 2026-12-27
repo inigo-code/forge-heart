@@ -4,28 +4,30 @@ import { useEffect, useState } from 'react';
 import { BackHandler, ScrollView, View, useWindowDimensions } from 'react-native';
 
 import { go } from '@/lib/go';
-import { forgetJob, jobs } from '@/lib/jobs';
+import { forgetJob, jobs, takenOut } from '@/lib/jobs';
 import { readInfo } from '@/lib/infotext';
 import { make } from '@/lib/make';
 import { pictureOf } from '@/lib/pc';
 import { isFav, removed, stars, viewing } from '@/lib/pictures';
+import { changeJob, pageOf } from '@/lib/sync';
 import type { Job } from '@/lib/types';
 import { JOB, took } from '@/lib/words';
 import { Actions, keep, send, star, toImage, toUpscale } from '@/ui/actions';
 import { Button, Foot, Icon, Press, Scroll, T } from '@/ui/parts';
+import { tell, tellProblem } from '@/ui/say';
 import { GUTTER, useC } from '@/ui/theme';
 
 import { Heat } from './heat';
 import { Prompt } from './prompt';
 
 /** The picture taking shape, and then the picture. The prompt it came from stays underneath. */
-export function Work({ job, onAgain }: { job: Job; onAgain: () => void }) {
+export function Work({ job, onAgain }: { job: Job; onAgain: () => Promise<void> }) {
   const c = useC();
   const { width, height } = useWindowDimensions();
   const preview = jobs.useValue((j) => (j.now?.id === job.id ? j.now.preview : null));
   const starred = stars.useValue((s) => s.of);
   const out = removed.useValue((r) => r.keys);
-  const [at, setAt] = useState(0);
+  const [at, setAt] = useState(0), [asking, setAsking] = useState(false);
   const images = job.images.filter((i) => !out.has(i.key));
   const shown = images[Math.min(at, images.length - 1)];
   const going = job.state === 'queued' || job.state === 'working';
@@ -39,6 +41,24 @@ export function Work({ job, onAgain }: { job: Job; onAgain: () => void }) {
   }, [info?.Seed]);
 
   const back = () => jobs.set({ shown: null, follow: false });
+  const again = () => {
+    setAsking(true);
+    void onAgain().finally(() => setAsking(false));
+  };
+  /** To the controls, set as they were for this one. */
+  const change = async () => {
+    try {
+      if (job.asked) {
+        const undo = await changeJob(job);
+        make.set({ page: pageOf(job.kind) });
+        if (undo) tell('Make is set as it was for this one', 'Undo', undo);
+      }
+      back();
+      if (job.state === 'failed') await forgetJob(job.id).catch(() => {});
+    } catch (e) {
+      tellProblem(e);
+    }
+  };
   // Its last picture was deleted: nothing is left to look at here.
   const gone = !going && job.images.length > 0 && !images.length;
   useEffect(() => {
@@ -62,8 +82,8 @@ export function Work({ job, onAgain }: { job: Job; onAgain: () => void }) {
         {problem || job.state === 'stopped' ? (
           images.length ? null : (
             <View style={{ marginHorizontal: GUTTER, marginTop: 8, borderRadius: 14, backgroundColor: c.up, padding: 20, gap: 6 }}>
-              <T v="head">{problem ? problem[0] : 'Stopped'}</T>
-              <T v="body" color={c.mute}>{problem ? problem[1] : 'Nothing was kept from this one.'}</T>
+              <T v="head">{problem ? problem[0] : takenOut(job) ? 'Taken out of the queue' : 'Stopped'}</T>
+              <T v="body" color={c.mute}>{problem ? problem[1] : takenOut(job) ? 'It hadn’t begun yet.' : 'Nothing was kept from this one.'}</T>
             </View>
           )
         ) : null}
@@ -112,8 +132,8 @@ export function Work({ job, onAgain }: { job: Job; onAgain: () => void }) {
             <Button quiet label="Change the prompt meanwhile" icon="note-pencil" onPress={back} style={{ minHeight: 48 }} />
           ) : (
             <View style={{ flexDirection: 'row', gap: 12 }}>
-              <Button quiet label="Change it" onPress={() => { back(); if (job.state === 'failed') void forgetJob(job.id).catch(() => {}); }} style={{ flex: 1, minHeight: 56 }} />
-              <Button label={problem ? 'Try again' : 'Make another'} onPress={onAgain} style={{ flex: 1.35 }} />
+              <Button quiet label="Change it" onPress={() => void change()} style={{ flex: 1, minHeight: 56 }} />
+              {job.asked ? <Button label={!images.length ? (takenOut(job) ? 'Make it after all' : 'Try again') : 'Make another'} busy={asking} onPress={again} style={{ flex: 1.35 }} /> : null}
             </View>
           )}
         </View>

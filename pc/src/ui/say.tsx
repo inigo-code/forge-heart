@@ -42,7 +42,7 @@ const HERE: Record<string, string> = {
 };
 /** Some of what the helper does needs the internet, and then "offline" means that instead. */
 export const say = (e: unknown, net = false): string => (e instanceof Problem ? (HERE[net && e.code === 'offline' ? 'no-net' : e.code] ?? sayPhone(e)) : sayPhone(e));
-export const jobProblem = (p?: keyof typeof JOB): [string, string] => (p === 'interrupted' ? ['Interrupted', 'The PC restarted before this one was made. Send it again when you’re ready.'] : p === 'lost' ? ['Forge stopped partway', 'Start it again, then try once more.'] : p === 'memory' ? ['Out of graphics memory', 'Try a smaller size or fewer pictures at once, or free the memory on the Forge page.'] : p === 'space' ? ['No room left on the drive', 'Make some room on the drive with your pictures, then try again.'] : p === 'missing' ? ['Something it needs is missing', 'A model or an upscaler it names isn’t on this PC. Choose another and try again.'] : p === 'adults-only' ? JOB[p] : p === 'picture' ? ['The picture to work from is gone', 'Choose it again, then try once more.'] : ['Forge couldn’t make this one', 'Change a setting and try again.']);
+export const jobProblem = (p?: keyof typeof JOB): [string, string] => (p === 'interrupted' ? ['Interrupted', 'The PC restarted while this one was being made. Try it again when you’re ready.'] : p === 'lost' ? ['Forge stopped partway', 'Start it again, then try once more.'] : p === 'memory' ? ['Out of graphics memory', 'Try a smaller size or fewer pictures at once, or free the memory on the Forge page.'] : p === 'space' ? ['No room left on the drive', 'Make some room on the drive with your pictures, then try again.'] : p === 'missing' ? ['Something it needs is missing', 'A model or an upscaler it names isn’t on this PC. Choose another and try again.'] : p === 'adults-only' ? JOB[p] : p === 'picture' ? ['The picture to work from is gone', 'Choose it again, then try once more.'] : ['Forge couldn’t make this one', 'Change a setting and try again.']);
 
 type Ask = { title: string; text?: ReactNode; yes: string; no?: string; danger?: boolean; onYes: () => void; onNo?: () => void };
 const now = store<{ told: { n: number; text: string; act?: string; on?: () => void } | null; ask: Ask | null }>({ told: null, ask: null });
@@ -54,7 +54,7 @@ export const confirm = (ask: Ask) => now.set({ ask });
 
 export function Says() {
   const { told, ask } = now.useValue((s) => s);
-  const [held, hold] = useState(false);
+  const [over, hold] = useState(0), held = over === told?.n; // the one under the pointer stays; the next one is timed anew
   useEffect(() => {
     if (!told || held) return;
     const t = setTimeout(() => now.set({ told: null }), told.act ? 7000 : 2600 + told.text.length * 35);
@@ -64,7 +64,7 @@ export function Says() {
     <>
       <div role="status" aria-live="polite">
         {told ? (
-          <div className="toast" key={told.n} onPointerEnter={() => hold(true)} onPointerLeave={() => hold(false)}>
+          <div className="toast" key={told.n} onPointerEnter={() => hold(told.n)} onPointerLeave={() => hold(0)}>
             <span>{told.text}</span>
             {told.act ? <B onClick={() => { told.on?.(); now.set({ told: null }); }}><span className="lit">{told.act}</span></B> : null}
           </div>

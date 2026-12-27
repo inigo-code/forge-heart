@@ -18,7 +18,7 @@ const opened = Date.now() / 1000 - 3;
 export function Corner() {
   const list = jobs.useValue((j) => j.list), read = jobs.useValue((j) => j.read), preview = jobs.useValue((j) => j.now), forge = link.useValue((l) => l.status?.forge);
   const [picture, setPicture] = useState<boolean | null>(null), [over, setOver] = useState(false), box = useRef<HTMLDivElement>(null);
-  const live = list.find((j) => j.state === 'working') ?? list.filter((j) => j.state === 'queued').at(-1) ?? null, heat = useHeat(live);
+  const live = list.find((j) => j.state === 'working') ?? (forge?.state === 'off' ? null : list.filter((j) => j.state === 'queued').at(-1)) ?? null, heat = useHeat(live);
   const since = list.filter((j) => !busy(j) && (j.ended ?? 0) > opened), last = since[0] ?? null, made = since.flatMap((j) => j.images), starting = forge?.state === 'starting', from = forge?.by && forge.by.id !== 'pc' ? forge.by.name : null;
   useEffect(() => { ask<Mine>('/fh/mine').then((m) => setPicture(m.corner_picture)).catch(() => setPicture(true)); }, []);
   // It leaves by itself a little after the last thing is done, but not from under the pointer.

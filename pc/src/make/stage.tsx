@@ -1,15 +1,15 @@
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 
 import { readInfo } from '@/lib/infotext';
-import { busy, forgetJob, jobs, stopJob } from '@/lib/jobs';
+import { busy, forgetJob, jobs, stopJob, takenOut } from '@/lib/jobs';
 import { make, setPictures, useCore } from '@/lib/make';
 import { forgeOn, link } from '@/lib/pc';
 import { isFav, removed, stars, viewing } from '@/lib/pictures';
 import type { Seen } from '@/lib/pictures';
 import type { Job, Picture, Stroke } from '@/lib/types';
-import { left, many, spaceNote, took } from '@/lib/words';
+import { held, left, many, took } from '@/lib/words';
 
-import { again, bin, copyPicture, copyText, favourite, infoOf, power, show, toImage, toUpscale } from '~/acts';
+import { again, bin, changeIt, copyPicture, copyText, favourite, infoOf, makeNext, power, show, takeOut, toImage, toUpscale, tryAgain } from '~/acts';
 import { before, ui } from '~/state';
 import { Canvas, Compare } from '~/ui/canvas';
 import type { Tool } from '~/ui/canvas';
@@ -36,9 +36,13 @@ export function openViewer(items: Seen[], key: string, on?: { from: string; more
   ui.set({ full: true });
 }
 
+/** What was made, and what went wrong, newest first. */
+type Past = { key: string; p: Made } | { key: string; bad: Job };
+const badKey = (j: Job) => `job:${j.id}`;
+
 export function Stage() {
   const page = make.useValue((m) => m.page), sources = make.useValue((m) => m.pictures), ups = make.useValue((m) => m.upscale.pictures), paint = ui.useValue((u) => u.paint), picked = ui.useValue((u) => u.picked);
-  const live = jobs.useValue((j) => j.list.find((x) => x.state === 'working') ?? j.list.filter((x) => x.state === 'queued').at(-1) ?? null), latest = jobs.useValue((j) => j.list.find((x) => !busy(x)) ?? null);
+  const live = jobs.useValue((j) => j.list.find((x) => x.state === 'working') ?? j.list.filter((x) => x.state === 'queued').at(-1) ?? null), latest = jobs.useValue((j) => j.list.find((x) => !busy(x) && !takenOut(x)) ?? null), bad = jobs.useValue((j) => (picked?.startsWith('job:') ? j.list.find((x) => badKey(x) === picked) ?? null : null)), on = link.useValue(forgeOn);
   const made = useMade(), one = made.find((p) => p.key === picked) ?? (live ? null : made[0] ?? null);
   const seed = one?.info ? Number(readInfo(one.info).values.Seed) : NaN;
   useEffect(() => { if (Number.isInteger(seed) && seed >= 0 && make.get().lastSeed !== seed) make.set({ lastSeed: seed }); }, [seed]);
@@ -46,18 +50,20 @@ export function Stage() {
   if (page === 'image' && paint) return <Painting />;
   if (page === 'upscale' && paint && ups[0] && !live) return <div className="st"><div className="see"><Canvas source={ups[0]} strokes={[]} /></div><div className="dn"><div className="w"><p><b>{ups.length > 1 ? `The first of ${many(ups.length, 'picture')}` : 'Ready to enlarge'}</b><small>{`${ups[0].width} × ${ups[0].height}`}</small></p></div></div></div>;
   // The one that just went wrong, until something newer or older is looked at.
-  const wrong = !picked && !live && latest && !latest.images.length && (latest.state === 'failed' || latest.state === 'stopped') ? latest : null;
+  const wrong = bad ?? (!picked && !live && latest && !latest.images.length && (latest.state === 'failed' || latest.state === 'stopped') ? latest : null);
+  // With Forge off, what waits stands in the strip, and here is what to press.
+  const idle = live?.state === 'queued' && !on;
   return (
     <div className="st">
       {page === 'image' && sources.length === 1 ? <div className="tb"><PaintOrResult /></div> : null}
-      {live && !one ? <Live job={live} /> : wrong ? <Wrong job={wrong} /> : one ? <Done p={one} all={made} live={live} /> : <Nothing />}
+      {wrong ? <Wrong job={wrong} live={idle ? null : live} /> : idle && !one ? <Nothing /> : live && !one ? <Live job={live} /> : one ? <Done p={one} all={made} live={idle ? null : live} /> : <Nothing />}
     </div>
   );
 }
 const PaintOrResult = () => { const paint = ui.useValue((u) => u.paint), paints = make.useValue((m) => m.mode === 'sketch' || m.mode === 'inpaint' || m.mode === 'inpaint_sketch'); return <Seg label="What to look at" items={[[paints ? 'Paint' : 'Picture', 'p'], ['Result', 'r']]} value={paint ? 'p' : 'r'} set={(v) => ui.set({ paint: v === 'p' })} />; };
 
 function Nothing() {
-  const on = link.useValue(forgeOn), state = link.useValue((l) => l.state), forge = link.useValue((l) => l.status?.forge), pending = ui.useValue((u) => u.pending), [asked, setAsked] = useState(false);
+  const on = link.useValue(forgeOn), state = link.useValue((l) => l.state), forge = link.useValue((l) => l.status?.forge), pending = ui.useValue((u) => u.pending), waiting = jobs.useValue((j) => j.list.filter((x) => x.state === 'queued').length), [asked, setAsked] = useState(false);
   if (state === 'looking' || (!forge && state === 'on')) return <div className="see"><div className="fit"><Spin /></div></div>;
   if (on) return <div className="see"><div className="fit"><Miss icon="hammer" title="Nothing made yet" text="Say what to make, then press Generate." /></div></div>;
   if (state === 'off') return <div className="see"><div className="fit"><div className="off"><I n="plugs" f="fill" /><h2>Forge Heart isn’t answering</h2><p>Close this window and open it again.</p></div></div></div>;
@@ -65,7 +71,7 @@ function Nothing() {
   return (
     <div className="see"><div className="fit"><div className="off"><I n="desktop-tower" f="fill" />
       <h2>{starting ? 'Forge is starting' : forge?.state === 'stopping' ? 'Forge is stopping' : forge?.failed ? 'Forge closed while starting' : 'Forge is off'}</h2>
-      <p>{starting ? `${pending ? 'Your picture starts as soon as it’s ready. ' : ''}${forge.seconds && forge.seconds > 3 ? `${took(forge.seconds)} so far.` : 'It takes about half a minute.'}` : forge?.failed ? 'Try once more. If it keeps closing, repair it on the Forge page.' : 'It takes about half a minute to start. Everything you set here is kept.'}</p>
+      <p>{starting ? `${pending || waiting === 1 ? 'Your picture starts as soon as it’s ready. ' : waiting ? 'Your pictures start as soon as it’s ready. ' : ''}${forge.seconds && forge.seconds > 3 ? `${took(forge.seconds)} so far.` : 'It takes about half a minute.'}` : forge?.failed ? 'Try once more. If it keeps closing, repair it on the Forge page.' : waiting ? `${many(waiting, 'waiting picture')} ${waiting === 1 ? 'goes' : 'go'} on once it’s started.` : 'It takes about half a minute to start. Everything you set here is kept.'}</p>
       {starting || forge?.state === 'stopping' ? <div style={{ marginTop: 20 }}><Spin /></div> : <button type="button" className="big" disabled={asked} onClick={() => { setAsked(true); void power('start').finally(() => setAsked(false)); }}>{asked ? <Spin /> : null}Start Forge</button>}
     </div></div></div>
   );
@@ -74,14 +80,14 @@ function Nothing() {
 const act = (id: string, what: 'stop' | 'skip') => () => void stopJob(id, what).catch(tellProblem);
 /** The bar heats from straw to blue as the picture forms, the way steel colours as a smith tempers it. */
 export function useHeat(job: Job | null) {
-  const p = jobs.useValue((s) => (job && s.now?.id === job.id ? s.now.progress : null)), waiting = jobs.useValue((s) => s.list.filter((j) => j.state === 'queued').length), drive = link.useValue((l) => l.status?.drive), [most, setMost] = useState({ id: '', at: 0 });
+  const p = jobs.useValue((s) => (job && s.now?.id === job.id ? s.now.progress : null)), waiting = jobs.useValue((s) => s.list.filter((j) => j.state === 'queued').length), status = link.useValue((l) => l.status), [most, setMost] = useState({ id: '', at: 0 });
   const part = Math.min(1, Math.max(0, p?.progress ?? 0)), id = job?.id ?? '';
   // It never cools: a second pass recounts, and the bar would jump back.
   useEffect(() => setMost((m) => (m.id !== id || part > m.at || m.at - part > 0.5 ? { id, at: part } : m)), [id, part]);
-  const queued = job?.state === 'queued', stuck = queued && drive?.full ? drive : null, steps = p?.steps ?? 0, on = !queued && part > 0 && steps > 0, extras = job?.kind === 'extras';
-  const rest = stuck ? spaceNote(stuck, true) : queued ? null : on && p?.eta ? left(p.eta) : extras ? 'Large pictures take a minute or two' : 'Loading the model can take a minute';
+  const queued = job?.state === 'queued', stuck = queued ? held(status, true) : null, steps = p?.steps ?? 0, on = !queued && part > 0 && steps > 0, extras = job?.kind === 'extras';
+  const rest = stuck ? stuck.text : queued ? null : on && p?.eta ? left(p.eta) : extras ? 'Large pictures take a minute or two' : 'Loading the model can take a minute';
   return {
-    at: most.id === id ? most.at * 100 : 0, title: stuck ? 'Waiting for room' : queued ? 'Waiting its turn' : extras ? 'Upscaling' : on ? `Step ${Math.min(steps, (p?.step ?? 0) + 1)} of ${steps}` : 'Getting ready',
+    at: most.id === id ? most.at * 100 : 0, title: stuck ? stuck.title : queued ? 'Waiting its turn' : extras ? 'Upscaling' : on ? `Step ${Math.min(steps, (p?.step ?? 0) + 1)} of ${steps}` : 'Getting ready',
     text: [rest, (p?.rounds ?? 0) > 1 ? `part ${(p?.round ?? 0) + 1} of ${p?.rounds}` : null, waiting && !queued ? `${waiting} waiting` : null].filter(Boolean).join(', '),
   };
 }
@@ -92,13 +98,13 @@ function Live({ job }: { job: Job }) {
   return (
     <>
       <div className="see"><div className="fit">{preview ? <div className="shot soft" style={{ aspectRatio: `${w}/${t}`, width: `min(100cqw, ${(w / t) * 100}cqh)` }}><img src={preview} alt="The picture so far" /></div> : <div className="off"><I n="hammer" f="fill" /></div>}</div></div>
-      <div className="dn"><Bar at={h.at} /><div className="w"><p><b>{h.title}</b><small className="cut">{h.text}</small></p>{job.state === 'working' && job.count > 1 ? <B onClick={act(job.id, 'skip')}>Skip</B> : null}<B icon="stop" fill onClick={act(job.id, 'stop')}>Stop</B></div></div>
+      <div className="dn"><Bar at={h.at} /><div className="w"><p><b>{h.title}</b><small className="cut">{h.text}</small></p>{job.state === 'working' && job.count > 1 ? <B onClick={act(job.id, 'skip')}>Skip</B> : null}{job.state === 'queued' ? <B icon="x" onClick={() => void takeOut(job)}>Take it out</B> : <B icon="stop" fill onClick={act(job.id, 'stop')}>Stop</B>}</div></div>
     </>
   );
 }
-function Wrong({ job }: { job: Job }) {
+function Wrong({ job, live }: { job: Job; live: Job | null }) {
   const [title, text] = job.state === 'stopped' ? ['Stopped', 'Nothing was kept from this one.'] : jobProblem(job.problem);
-  return <><div className="see"><div className="fit"><Miss icon={job.state === 'stopped' ? 'stop-circle' : 'warning'} title={title} text={text}><B q onClick={() => void forgetJob(job.id).catch(tellProblem)}>Clear it</B></Miss></div></div>{job.prompt ? <div className="dn"><div className="w"><p><small className="two-lines">{job.prompt}</small></p></div></div> : null}</>;
+  return <><div className="see"><div className="fit"><Miss icon={job.state === 'stopped' ? 'stop-circle' : 'warning'} title={title} text={text}><div style={{ display: 'flex', gap: 10 }}>{job.asked ? <><B l onClick={() => void tryAgain(job)}>Try again</B><B q onClick={() => void changeIt(job)}>Change it</B></> : null}<B q onClick={() => void forgetJob(job.id).then(() => ui.set({ picked: null })).catch(tellProblem)}>Clear it</B></div></Miss></div></div>{job.prompt || live ? <div className="dn">{live ? <LiveBar job={live} /> : null}<div className="w"><p><small className="two-lines">{job.prompt}</small></p>{live ? <B onClick={() => ui.set({ picked: null })}>Show the one being made</B> : null}</div></div> : null}</>;
 }
 function Done({ p, all, live }: { p: Made; all: Made[]; live: Job | null }) {
   const source = before.useValue((b) => (p.job.kind === 'extras' ? b.of[p.job.id] : undefined)), fav = stars.useValue((s) => isFav(p, s)), [compare, setCompare] = useState(true), [lost, setLost] = useState('');
@@ -172,15 +178,17 @@ function Making({ job, here }: { job: Job; here: boolean }) {
 
 /** What waits, and what was just made. A phone in the corner marks what a phone sent. */
 export function Strip() {
-  const list = jobs.useValue((j) => j.list), picked = ui.useValue((u) => u.picked), paint = ui.useValue((u) => u.paint), page = make.useValue((m) => m.page), made = useMade(), queued = list.filter((j) => j.state === 'queued').reverse(), live = list.find((j) => j.state === 'working') ?? null;
+  const list = jobs.useValue((j) => j.list), picked = ui.useValue((u) => u.picked), paint = ui.useValue((u) => u.paint), page = make.useValue((m) => m.page), on = link.useValue(forgeOn), made = useMade(), queued = list.filter((j) => j.state === 'queued').reverse(), live = list.find((j) => j.state === 'working') ?? null;
+  const past = useMemo(() => list.flatMap((j): Past[] => (j.state === 'failed' && !j.images.length ? [{ key: badKey(j), bad: j }] : made.filter((p) => p.job === j).map((p) => ({ key: p.key, p })))), [list, made]);
   const look = useCallback((key: string) => ui.set({ picked: key, paint: false }), []);
-  const now = picked ?? (live || (page !== 'text' && paint) ? null : made[0]?.key);
+  const cut = list.find((j) => !busy(j) && !takenOut(j)), stopped = cut?.state === 'stopped' && !cut.images.length; // it has no place here, so nothing is marked
+  const now = picked ?? (live || stopped || (queued.length && !on) || (page !== 'text' && paint) ? null : past[0]?.key);
   return (
-    <aside className="strip scroll" aria-label="Waiting and just made">
+    <aside className="strip scroll" aria-label="Waiting and done">
       {live ? <><small>Making</small><Making job={live} here={!picked && !(page !== 'text' && paint)} /></> : null}
-      {queued.length ? <><small>Waiting</small>{queued.map((j) => <button type="button" key={j.id} className="t w0" title={`${j.prompt.slice(0, 200) || 'Upscale'}\nClick to take it out`} aria-label={`Waiting: ${j.prompt.slice(0, 80) || 'a picture to enlarge'}. Take it out`} onClick={act(j.id, 'stop')}><I n="clock" />{phone(j)}<span className="x"><I n="x" /></span></button>)}</> : null}
-      {made.length ? <small>Just made</small> : null}
-      {made.slice(0, 40).map((p) => <Small key={p.key} p={p} here={p.key === now} look={look} />)}
+      {queued.length ? <><small>Waiting</small>{queued.map((j, k) => <Menu key={j.id} look="t w0" title={j.prompt.slice(0, 200) || 'Upscale'} label={`Waiting: ${j.prompt.slice(0, 80) || 'a picture to enlarge'}`} items={[...(k ? [{ label: 'Make this one next', icon: 'skip-forward', on: () => void makeNext(j) }] : []), { label: 'Take it out', icon: 'x', on: () => void takeOut(j) }]}><I n="clock" />{phone(j)}</Menu>)}</> : null}
+      {past.length ? <small>Done</small> : null}
+      {past.slice(0, 40).map((x) => ('p' in x ? <Small key={x.key} p={x.p} here={x.key === now} look={look} /> : <button type="button" key={x.key} className="t w0" aria-current={x.key === now} title={x.bad.prompt.slice(0, 200) || 'Upscale'} aria-label={`${jobProblem(x.bad.problem)[0]}. See why`} onClick={() => look(x.key)}><span className="bad"><I n="warning" /></span>{phone(x.bad)}</button>))}
     </aside>
   );
 }

@@ -27,7 +27,7 @@ KEEP = 60
 UPLOAD = re.compile(r'"upload": "([0-9a-f]{24})"')
 EXT = {"PNG": "png", "JPEG": "jpg", "WEBP": "webp", "GIF": "gif", "AVIF": "avif"}
 STATES = {"queued", "working", "done", "failed", "stopped"}
-PROBLEMS = {"memory", "space", "missing", "lost", "interrupted", "picture", "unknown"}
+PROBLEMS = {"memory", "space", "missing", "lost", "interrupted", "picture", "adults-only", "unknown"}
 
 
 def clean_job(raw: object) -> dict | None:
@@ -41,7 +41,7 @@ def clean_job(raw: object) -> dict | None:
     if not isinstance(raw, dict) or not isinstance(raw.get("id"), str) or not raw["id"]:
         return None
     state = raw.get("state") if raw.get("state") in STATES else "done"
-    images = [i for i in raw.get("images", []) if isinstance(i, dict) and isinstance(i.get("key"), str) and i["key"]] if isinstance(raw.get("images"), list) else []
+    images = [i for i in raw.get("images", []) if isinstance(i, dict) and isinstance(i.get("path"), str) and i["path"]] if isinstance(raw.get("images"), list) else []
     out = {
         **raw,
         "id": raw["id"],
@@ -74,10 +74,16 @@ class Jobs:
         self.dir.mkdir(exist_ok=True)
         raw = read_json(store.data / "jobs.json", [])
         self.jobs: list[dict] = [j for item in (raw if isinstance(raw, list) else []) if (j := clean_job(item))]
-        for j in self.jobs:
-            if j["state"] in ("queued", "working"):
-                j.update(state="failed", problem="interrupted")
+        self.asks = store.data / "asked"  # what each job was asked to make, in a file of its own: some hold a lot of painted strokes
+        self.asks.mkdir(exist_ok=True)
         self.payloads: dict[str, dict] = {}
+        for j in self.jobs:
+            asked = self.asked(j["id"])
+            j["asked"] = asked is not None
+            if j["state"] == "queued" and asked:  # it goes on waiting where it was
+                self.payloads[j["id"]] = asked["payload"]
+            elif j["state"] in ("queued", "working"):
+                j.update(state="failed", problem="interrupted")
         self.wake = asyncio.Event()
         self.unsaved = False
         self.room = lambda: True  # whether the drives can take another picture
@@ -101,7 +107,15 @@ class Jobs:
 
     def uploads(self) -> set[str]:
         """The pictures sent here that waiting jobs still need."""
-        return set(UPLOAD.findall(json.dumps(list(self.payloads.values()))))
+        return set(UPLOAD.findall(json.dumps([self.payloads.get(j["id"]) for j in list(self.jobs) if j["state"] == "queued"])))
+
+    def ask_file(self, jid: str) -> Path:
+        return self.asks / f"{Path(jid).name}.json"
+
+    def asked(self, jid: str) -> dict | None:
+        """What a job was asked to make, and what Make was set to then."""
+        kept = read_json(self.ask_file(jid), None)
+        return kept if isinstance(kept, dict) and isinstance(kept.get("payload"), dict) else None
 
     def tidy(self) -> None:
         """Pictures kept here that no job in the list points at any more."""
@@ -110,20 +124,60 @@ class Jobs:
             with contextlib.suppress(OSError):
                 if p.is_file() and p.name not in wanted and time.time() - p.stat().st_mtime > 3600:
                     p.unlink()
+        known = {self.ask_file(j["id"]).name for j in list(self.jobs)}
+        for p in self.asks.iterdir():
+            with contextlib.suppress(OSError):
+                if p.name not in known and time.time() - p.stat().st_mtime > 3600:
+                    p.unlink()
 
     def find(self, jid: str) -> dict | None:
         return next((j for j in self.jobs if j["id"] == jid), None)
 
-    def add(self, kind: str, payload: dict, by: dict | None = None) -> dict:
+    def add(self, kind: str, payload: dict, by: dict | None = None, make: dict | None = None) -> dict:
         jid = secrets.token_hex(6)
         job = {"id": jid, "kind": kind, "state": "queued", "made": int(time.time()), "images": [],
                "prompt": str(payload.get("prompt") or "")[:2000], "width": payload.get("width"), "height": payload.get("height"),
                "count": int(payload.get("n_iter") or 1) * int(payload.get("batch_size") or 1), "by": by, "hires": bool(payload.get("enable_hr"))}
+        job["asked"] = try_json(self.ask_file(jid), {"payload": payload, "make": make or {}})
         self.jobs.append(job)
         self.payloads[jid] = payload
         self.save()
         self.wake.set()
         return job
+
+    def again(self, jid: str, by: dict | None = None) -> dict | None:
+        """The same once more, as it was asked then. One that came to nothing makes way for it."""
+        old, asked = self.find(jid), self.asked(jid)
+        if not old or not asked or old["state"] in ("queued", "working"):
+            return None
+        job = self.add(old["kind"], asked["payload"], by, asked.get("make"))
+        if not old["images"]:
+            self.forget(jid)
+        return job
+
+    def first(self, jid: str) -> bool:
+        """Makes a waiting one the next."""
+        job = self.find(jid)
+        if not job or job["state"] != "queued":
+            return False
+        self.jobs.remove(job)
+        self.jobs.insert(next((n for n, j in enumerate(self.jobs) if j["state"] == "queued"), len(self.jobs)), job)
+        self.save()
+        return True
+
+    def back(self, jid: str) -> bool:
+        """Puts one that was taken out of the queue back where it stood."""
+        job = self.find(jid)
+        if not job or job["state"] != "stopped" or job.get("started"):
+            return False
+        payload = self.payloads.get(jid) or (self.asked(jid) or {}).get("payload")
+        if not payload:
+            return False
+        self.payloads[jid] = payload
+        job["state"] = "queued"
+        self.save()
+        self.wake.set()
+        return True
 
     def forget(self, jid: str, save: bool = True) -> bool:
         """Drops a finished job from the list. Images Forge saved in its output folder stay."""
@@ -136,6 +190,8 @@ class Jobs:
                     (self.dir / Path(im["path"]).name).unlink(missing_ok=True)
         self.jobs.remove(job)
         self.payloads.pop(jid, None)
+        with contextlib.suppress(OSError):
+            self.ask_file(jid).unlink(missing_ok=True)
         if save:
             self.save()
         return True
@@ -145,8 +201,7 @@ class Jobs:
         if not job:
             return False
         if job["state"] == "queued":
-            job["state"] = "stopped"
-            self.payloads.pop(jid, None)
+            job["state"] = "stopped"  # what it was to make is kept, so it can be put back
             self.save()
         elif job["state"] == "working":
             if not skip:
@@ -170,7 +225,7 @@ class Jobs:
     def task(job: dict) -> str:
         return f"task(forgeheart-{job['id']})"
 
-    AGAIN = 10  # seconds until a full drive is looked at again
+    AGAIN, SOON = 10, 2  # seconds until a full drive, or a Forge that is off, is looked at again
     held = False  # while the speed check has Forge to itself, new ones wait
 
     async def run(self):
@@ -181,16 +236,25 @@ class Jobs:
                 await self.wake.wait()
                 continue
             if not await asyncio.to_thread(self.room):  # it goes on by itself once there is some again
-                self.wake.clear()
-                with contextlib.suppress(TimeoutError):
-                    await asyncio.wait_for(self.wake.wait(), self.AGAIN)
+                await self.rest(self.AGAIN)
+                continue
+            if not await self.forge.up():  # stopped, or not started yet: they wait for it
+                await self.rest(self.SOON)
                 continue
             if self.held or job["state"] != "queued" or job not in self.jobs:  # stopped while the drive was looked at
                 continue
             await self.work(job)
+            if job["state"] == "queued":  # Forge went just before it could be asked
+                await self.rest(self.SOON)
+
+    async def rest(self, seconds: float) -> None:
+        """Waits a little, or until something in the queue changes."""
+        self.wake.clear()
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(self.wake.wait(), seconds)
 
     async def work(self, job: dict):
-        payload = self.payloads.pop(job["id"], None)
+        payload = given = self.payloads.pop(job["id"], None)
         if payload is None:
             job.update(state="failed", problem="interrupted")
             return self.save()
@@ -215,6 +279,8 @@ class Jobs:
             await asyncio.to_thread(self.keep, job, images, info)
             await asyncio.to_thread(self.time, job, finished, info.get("index_of_first_image") or 0, int(payload.get("batch_size") or 1))
             job["state"] = "stopped" if job.pop("stopping", False) else "done"
+        except httpx.ConnectError:  # it never arrived, so nothing was made of it: it waits for Forge to come back
+            job["state"], self.payloads[job["id"]] = "stopped" if job.get("stopping") else "queued", given
         except Gone:
             job["state"], job["problem"] = "failed", "picture"
         except Trouble as e:  # an extension's own helper said no
@@ -224,7 +290,11 @@ class Jobs:
         except Exception as e:  # whatever went wrong ends this one only: the rest of the queue goes on
             if not isinstance(e, httpx.HTTPError):
                 logging.getLogger("forge_heart").exception("A job failed")
-            job["state"], job["problem"] = "failed", "space" if no_room(e) else "lost" if not await self.forge.up(fresh=True) else "unknown"
+            problem = "space" if no_room(e) else "lost" if not await self.forge.up(fresh=True) else "unknown"
+            if problem == "lost" and (job.get("stopping") or self.forge.stopped_at >= job["started"]):  # Forge was stopped on purpose, so nothing went wrong
+                job["state"] = "stopped"
+            else:
+                job["state"], job["problem"] = "failed", problem
         finally:
             self.awake(False)
             if job.get("problem") == "memory":  # what's left of it would be in the way of the next one
@@ -234,7 +304,10 @@ class Jobs:
                 with contextlib.suppress(Exception):
                     await after()
             job.pop("stopping", None)
-            job["ended"] = time.time()
+            if job["state"] == "queued":
+                job.pop("started", None)
+            else:
+                job["ended"] = time.time()
             self.save()
 
     async def post(self, path: str, payload: dict) -> dict:

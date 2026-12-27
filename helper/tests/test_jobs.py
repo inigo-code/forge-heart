@@ -14,6 +14,8 @@ class Pictures:
 
 
 class Forge:
+    stopped_at = 0.0
+
     async def up(self, fresh=False):
         return True
 
@@ -22,7 +24,7 @@ def test_old_and_partial_queue_records_are_cleaned(tmp_path):
     (tmp_path / "jobs.json").write_text(json.dumps([
         None,
         {"state": "queued"},
-        {"id": "partial", "state": "future", "images": [None, {}, {"key": "p1"}], "made": "bad", "prompt": None, "count": "bad"},
+        {"id": "partial", "state": "future", "images": [None, {}, {"path": "p1.png"}], "made": "bad", "prompt": None, "count": "bad"},
     ]))
     jobs = Jobs(SimpleNamespace(data=tmp_path, settings={}), Forge(), Pictures(), [])
     assert len(jobs.jobs) == 1
@@ -30,7 +32,7 @@ def test_old_and_partial_queue_records_are_cleaned(tmp_path):
     assert jobs.jobs[0]["kind"] == "txt2img"
     assert jobs.jobs[0]["prompt"] == ""
     assert jobs.jobs[0]["count"] == 1
-    assert jobs.jobs[0]["images"] == [{"key": "p1"}]
+    assert jobs.jobs[0]["images"] == [{"path": "p1.png"}]
 
 
 def test_a_broken_job_leaves_the_queue_running(tmp_path, monkeypatch):
@@ -92,3 +94,130 @@ def test_each_picture_gets_its_own_time(tmp_path):
     assert took({"kind": "extras", "started": 1000, "images": [saved("u.png", 1004)]}, 1004.2, 0, 1) == [4.2]
     from forge_heart.timed import of_file
     assert (of_file(tmp_path / "u.png"), of_file(tmp_path / "e.png")) == (4.2, 10)
+
+
+class Off(Forge):
+    on = False
+
+    async def up(self, fresh=False):
+        return self.on
+
+
+def queue(tmp_path, forge=None):
+    return Jobs(SimpleNamespace(data=tmp_path, settings={}), forge or Forge(), Pictures(), [])
+
+
+def test_waiting_ones_go_on_waiting_after_a_restart(tmp_path):
+    jobs = queue(tmp_path)
+    one, two, three = (jobs.add("txt2img", {"prompt": p}, make={"txt2img/core/prompt": p}) for p in ("a", "b", "c"))
+    one["state"] = "working"
+    jobs.save()
+    jobs.ask_file(three["id"]).unlink()
+    now = queue(tmp_path)
+    assert [(j["state"], j.get("problem"), j["asked"]) for j in now.jobs] == [("failed", "interrupted", True), ("queued", None, True), ("failed", "interrupted", False)]
+    assert now.payloads == {two["id"]: {"prompt": "b"}}
+    assert now.asked(one["id"])["make"] == {"txt2img/core/prompt": "a"}
+
+
+def test_the_same_again_is_what_was_asked_then(tmp_path):
+    jobs = queue(tmp_path)
+    old = jobs.add("img2img", {"prompt": "a lamp", "steps": 9}, make={"mode": "sketch"})
+    assert jobs.again(old["id"]) is None  # still waiting
+    old.update(state="failed", problem="memory")
+    new = jobs.again(old["id"], {"id": "p", "name": "Phone"})
+    assert (new["kind"], new["prompt"], new["by"]["id"]) == ("img2img", "a lamp", "p") and jobs.asked(new["id"])["make"] == {"mode": "sketch"}
+    assert jobs.jobs == [new] and not jobs.ask_file(old["id"]).exists()
+    new.update(state="done", images=[{"key": "k", "path": str(tmp_path / "x.png")}])
+    assert jobs.again(new["id"]) and len(jobs.jobs) == 2
+    assert jobs.again("nothing") is None
+
+
+def test_one_can_be_next_and_one_taken_out_comes_back_to_its_place(tmp_path):
+    jobs = queue(tmp_path)
+    a, b, c = (jobs.add("txt2img", {"prompt": p}) for p in "abc")
+    a["state"] = "done"
+    assert jobs.first(c["id"]) and [j["prompt"] for j in jobs.jobs] == ["a", "c", "b"]
+    assert not jobs.first(a["id"])
+    asyncio.run(jobs.stop(c["id"]))
+    assert c["state"] == "stopped" and jobs.uploads() == set()
+    assert jobs.back(c["id"]) and [(j["prompt"], j["state"]) for j in jobs.jobs] == [("a", "done"), ("c", "queued"), ("b", "queued")]
+    b.update(state="stopped", started=1.0)  # one that had begun isn't put back halfway
+    assert not jobs.back(b["id"]) and not jobs.back(a["id"])
+
+
+def test_the_queue_waits_for_forge(tmp_path, monkeypatch):
+    import httpx
+    forge = Off()
+    jobs = queue(tmp_path, forge)
+    jobs.SOON, asked = 0.02, []
+
+    async def post(path, payload):
+        asked.append(payload["prompt"])
+        if len(asked) == 1:
+            raise httpx.ConnectError("gone")
+        return {"images": [], "info": "{}"}
+
+    async def go():
+        monkeypatch.setattr(jobs, "post", post)
+        monkeypatch.setattr(jobs, "keep", lambda *a: None)
+        job = jobs.add("txt2img", {"prompt": "a"})
+        task = asyncio.create_task(jobs.run())
+        await asyncio.sleep(0.1)
+        assert job["state"] == "queued" and not asked
+        forge.on = True
+        await asyncio.sleep(0.3)
+        task.cancel()
+        assert job["state"] == "done" and asked == ["a", "a"] and job.get("problem") is None
+    asyncio.run(go())
+
+
+def test_stopping_forge_is_not_a_failure(tmp_path, monkeypatch):
+    import time
+
+    import httpx
+    forge = Off()
+    jobs = queue(tmp_path, forge)
+
+    async def go(purpose):
+        async def post(path, payload):
+            forge.stopped_at = time.time() if purpose else 0.0
+            raise httpx.ReadError("cut off")
+        monkeypatch.setattr(jobs, "post", post)
+        job = jobs.add("txt2img", {"prompt": "a"})
+        await jobs.work(job)
+        return job["state"], job.get("problem")
+    assert asyncio.run(go(True)) == ("stopped", None)
+    assert asyncio.run(go(False)) == ("failed", "lost")
+
+
+def test_finished_pictures_are_still_there_after_a_restart(tmp_path):
+    jobs = queue(tmp_path)
+    kept = jobs.dir / "only-copy.png"
+    kept.write_bytes(b"picture")
+    __import__("os").utime(kept, (1, 1))
+    job = jobs.add("txt2img", {"prompt": "a"})
+    job.update(state="done", images=[{"path": str(kept), "temp": True, "width": 8, "height": 8, "info": ""}])
+    jobs.save()
+    again = queue(tmp_path)
+    assert again.jobs[0]["images"] == job["images"]
+    again.tidy()
+    assert kept.exists()
+
+
+def test_the_reason_for_an_adults_only_scene_is_kept(tmp_path):
+    (tmp_path / "jobs.json").write_text(json.dumps([{"id": "a", "state": "failed", "problem": "adults-only", "images": []}]))
+    assert queue(tmp_path).jobs[0]["problem"] == "adults-only"
+
+
+def test_what_was_asked_goes_with_the_job(tmp_path):
+    import os
+    jobs = queue(tmp_path)
+    job, lost = jobs.add("txt2img", {}), jobs.asks / "lost.json"
+    lost.write_text("{}")
+    os.utime(lost, (1, 1))
+    os.utime(jobs.ask_file(job["id"]), (1, 1))
+    jobs.tidy()
+    assert not lost.exists() and jobs.ask_file(job["id"]).exists()
+    job["state"] = "done"
+    jobs.forget(job["id"])
+    assert not list(jobs.asks.iterdir())

@@ -370,8 +370,9 @@ export const upscalePayloads = (u: Upscale) =>
     upscaler_1: u.first || 'None', upscaler_2: u.second, extras_upscaler_2_visibility: u.second === 'None' ? 0 : u.visible, width: u.toSize ? u.width : Math.round(p.width * u.by), height: u.toSize ? u.height : Math.round(p.height * u.by),
   }));
 
-export async function send(kind: JobKind, body: Record<string, unknown>): Promise<Job> {
-  return ask<Job>('/fh/jobs', { json: { kind, payload: body }, timeout: 60000 });
+/** What Make is set to goes along, so the job can be changed later just as it was. */
+export async function send(kind: JobKind, body: Record<string, unknown>, set: Record<string, unknown> = {}): Promise<Job> {
+  return ask<Job>('/fh/jobs', { json: { kind, payload: body, make: set }, timeout: 60000 });
 }
 
 // ---- Using a picture's settings again

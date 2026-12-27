@@ -41,7 +41,7 @@ export type Mine = { start_with_window: boolean; corner: boolean; corner_picture
 const HERE = /^(txt2img|img2img|extras|pnginfo|settings|extensions)$/;
 
 export async function restart() {
-  if (jobs.get().list.some((j) => j.state === 'working' || j.state === 'queued')) return confirm({ title: 'Restart Forge?', text: 'The pictures being made and waiting stop.', yes: 'Restart', danger: true, onYes: () => void go() });
+  if (jobs.get().list.some((j) => j.state === 'working' || j.state === 'queued')) return confirm({ title: 'Restart Forge?', text: 'The one being made stops. What’s waiting goes on afterwards.', yes: 'Restart', danger: true, onYes: () => void go() });
   return go();
   async function go() { if (await power('stop')) setTimeout(() => void power('start'), 1200); }
 }

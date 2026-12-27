@@ -29,7 +29,8 @@ class Desk:
         def phone(by):
             return bool(by) and by.get("id") != "pc"
 
-        return any(j["state"] in ("queued", "working") and phone(j.get("by")) for j in self.jobs.jobs) or (self.state == "starting" and phone(self.forge.by))
+        going = ("working",) if self.state == "off" else ("queued", "working")  # with Forge off, what waits may wait for days
+        return any(j["state"] in going and phone(j.get("by")) for j in self.jobs.jobs) or (self.state == "starting" and phone(self.forge.by))
 
     async def run(self) -> None:
         self.loop = asyncio.get_running_loop()

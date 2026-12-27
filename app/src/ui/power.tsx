@@ -16,7 +16,7 @@ export async function setPower(action: 'start' | 'stop') {
     tellProblem(e);
   }
 }
-export const askToStop = () => confirm({ title: 'Stop Forge?', text: 'Whatever is being made or waiting stops too. Starting again takes about a minute.', yes: 'Stop Forge', danger: true, onYes: () => void setPower('stop') });
+export const askToStop = () => confirm({ title: 'Stop Forge?', text: 'The one being made stops. What’s waiting goes on once Forge is started again, which takes about a minute.', yes: 'Stop Forge', danger: true, onYes: () => void setPower('stop') });
 
 /** What to press while there's nothing to make pictures with yet. Nothing when Forge is on. */
 export function PowerButton() {

@@ -7,7 +7,7 @@ import { inFront } from './loop';
 import { make, presets, readPreset } from './make';
 import type { Draft, Make } from './make';
 import { Problem, ask, link } from './pc';
-import type { Tab } from './types';
+import type { Job, Tab } from './types';
 
 // Make is set the same on this phone and on the PC. The PC holds one set; each side sends what was changed on it and
 // takes what was changed elsewhere, one control at a time, so a slider moved here never undoes a word typed there.
@@ -76,6 +76,20 @@ export function put(changes: [string, unknown][]) {
   });
   for (const a of ADDONS) if (own.has(a.script)) a.shared?.set(own.get(a.script)!);
 }
+
+/** The settings one kind of job is made from. */
+const about = (kind: Job['kind']) => (k: string) => (kind === 'extras' ? k === 'upscale' : k.startsWith('addon/') || k.startsWith(`${kind}/`) || (kind === 'img2img' && ['mode', 'pictures', 'strokes', 'mask'].includes(k)));
+export const settingsFor = (kind: Job['kind']): Flat => Object.fromEntries(Object.entries(flat()).filter(([k]) => about(kind)(k)));
+
+/** Sets Make back to what a job was made from. Says how to undo it, or nothing when it was set that way already. */
+export async function changeJob(job: Job): Promise<(() => void) | null> {
+  const { make: was } = await ask<{ make: Flat }>(`/fh/jobs/${job.id}/asked`), now = settingsFor(job.kind);
+  if (!Object.keys(was).length) return null;
+  const all = [...new Set([...Object.keys(was), ...Object.keys(now)])].filter(about(job.kind)).filter((k) => JSON.stringify(was[k]) !== JSON.stringify(now[k]));
+  put(all.map((k) => [k, was[k]]));
+  return all.length ? () => put(all.map((k) => [k, now[k]])) : null;
+}
+export const pageOf = (kind: Job['kind']): Make['page'] => (kind === 'txt2img' ? 'text' : kind === 'img2img' ? 'image' : 'upscale');
 
 // ---- What both sides last agreed on
 

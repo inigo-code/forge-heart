@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { followStartedJob, normaliseJob } from '../src/lib/jobs.ts';
+import { followStartedJob, normaliseJob, takenOut } from '../src/lib/jobs.ts';
 import type { Job } from '../src/lib/types.ts';
 
 test('partial and old job records stay renderable', () => {
@@ -28,23 +28,33 @@ test('partial and old job records stay renderable', () => {
   assert.deepEqual(job.by, { id: 'phone-1', name: 'Another device' });
 });
 
-test('a job that finishes hands the screen to the next running job', () => {
-  const before = [
-    { id: 'one', state: 'working' },
-    { id: 'two', state: 'queued' },
-  ] as Job[];
-  const after = [
-    { id: 'one', state: 'done' },
-    { id: 'two', state: 'working' },
-  ] as Job[];
-  assert.equal(followStartedJob('one', true, before, after), 'two');
-  assert.equal(followStartedJob('two', true, before, after), 'two');
-  assert.equal(followStartedJob('one', false, before, after), 'one');
-  assert.equal(followStartedJob('older', true, [ { id: 'older', state: 'done' } ] as Job[], after), 'older');
-  assert.equal(followStartedJob(null, true, before, after), null);
-  const queued = [{ id: 'one', state: 'done' }, { id: 'two', state: 'queued' }] as Job[];
-  const started = [{ id: 'one', state: 'done' }, { id: 'two', state: 'working' }] as Job[];
-  assert.equal(followStartedJob('one', true, queued, started), 'two');
+const phone = { id: 'phone', name: 'Phone' }, pc = { id: 'pc', name: 'This PC' };
+const at = (id: string, state: Job['state'], by = phone) => ({ id, state, by }) as Job;
+test('a job that finishes hands the screen to the next one from the same device', () => {
+  const next = (shown: string | null, follow: boolean, list: Job[]) => followStartedJob(shown, follow, list);
+  assert.deepEqual(next('one', true, [at('two', 'working'), at('one', 'done')]), { shown: 'two', follow: true });
+  assert.deepEqual(next('one', true, [at('two', 'working'), at('one', 'failed')]), { shown: 'two', follow: true });
+  assert.deepEqual(next('one', true, [at('two', 'queued'), at('one', 'working')]), { shown: 'one', follow: true });
+  assert.deepEqual(next('one', true, [at('two', 'queued'), at('one', 'done')]), { shown: 'one', follow: true });
+  assert.deepEqual(next('one', false, [at('two', 'working'), at('one', 'done')]), { shown: 'one', follow: false });
+  assert.deepEqual(next(null, true, [at('two', 'working')]), { shown: null, follow: true });
+});
+test('your finished picture stays when the PC starts its own', () => {
+  let s = followStartedJob('one', true, [at('one', 'done')]);
+  assert.deepEqual(s, { shown: 'one', follow: false });
+  s = followStartedJob(s.shown, s.follow, [at('mine', 'working', pc), at('one', 'done')]);
+  assert.equal(s.shown, 'one');
+  // The PC's goes first, and yours still waits behind it.
+  s = followStartedJob('one', true, [at('two', 'queued'), at('mine', 'working', pc), at('one', 'done')]);
+  assert.deepEqual(s, { shown: 'one', follow: true });
+  assert.equal(followStartedJob('one', true, [at('two', 'working'), at('mine', 'done', pc), at('one', 'done')]).shown, 'two');
+});
+test('an adults-only reason and what was asked are kept', () => {
+  const j = normaliseJob({ id: 'a', state: 'failed', problem: 'adults-only', asked: true });
+  assert.equal(j?.problem, 'adults-only');
+  assert.equal(j?.asked, true);
+  assert.equal(takenOut(normaliseJob({ id: 'b', state: 'stopped' })!), true);
+  assert.equal(takenOut(normaliseJob({ id: 'b', state: 'stopped', started: 5 })!), false);
 });
 
 test('valid job records keep their identity and metadata', () => {

@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { useShallow } from '@/lib/shallow';
 
-import { added, busy, jobs } from '@/lib/jobs';
+import { added, againJob, busy, jobs } from '@/lib/jobs';
 import { imagePayloads, make, payload, readSchemas, schemas, send, upscalePayloads } from '@/lib/make';
 import type { Page as MakePage } from '@/lib/make';
 import { forgeOn, link } from '@/lib/pc';
+import { settingsFor } from '@/lib/sync';
 import type { Job } from '@/lib/types';
 import { finishTyping } from '@/lib/typing';
 import { many } from '@/lib/words';
@@ -35,9 +36,9 @@ async function generate(): Promise<void> {
   if (m.page === 'upscale' && !m.upscale.pictures.length) return tell('Choose a picture to upscale first.');
   const kind = m.page === 'text' ? 'txt2img' : m.page === 'image' ? 'img2img' : 'extras';
   const bodies = kind === 'txt2img' ? [payload('txt2img')] : kind === 'img2img' ? imagePayloads() : upscalePayloads(m.upscale);
-  const sent: Job[] = [];
+  const sent: Job[] = [], set = settingsFor(kind);
   try {
-    for (const b of bodies) sent.push(await send(kind, b));
+    for (const b of bodies) sent.push(await send(kind, b, set));
   } finally {
     added(sent);
   }
@@ -66,15 +67,11 @@ export default function Make() {
     setSending(true);
     void generate().catch(tellProblem).finally(() => setSending(false));
   };
-  const again = () => {
-    jobs.set({ shown: null, follow: false });
-    go();
-  };
   return (
     <Page>
       <ModelBar />
       {shown ? (
-        <Work job={shown} onAgain={again} />
+        <Work job={shown} onAgain={() => againJob(shown.id).catch(tellProblem)} />
       ) : (
         <>
           <Seg items={PAGES} value={page} onChange={(p) => make.set({ page: p })} />
@@ -100,7 +97,12 @@ export default function Make() {
                 {running ? <Heat job={running} small /> : null}
                 <Button label={label(parts)} onPress={go} busy={sending} disabled={!known} />
               </View>
-            ) : <PowerButton />}
+            ) : (
+              <View style={{ gap: 10 }}>
+                {running ? <Heat job={running} small /> : null}
+                <PowerButton />
+              </View>
+            )}
           </Foot>
         </>
       )}

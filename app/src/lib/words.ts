@@ -1,5 +1,5 @@
 import { Problem, link } from './pc';
-import type { Drive, Job } from './types';
+import type { Drive, Job, Status } from './types';
 
 /** Every reason something didn't work, in plain words. Nothing technical is ever shown. */
 const WORDS: Record<string, string> = {
@@ -29,7 +29,7 @@ export const JOB: Record<NonNullable<Job['problem']>, [string, string]> = {
   space: ['No room left on your PC', 'Make some room on the drive with your pictures, then try again.'],
   missing: ['Something it needs is missing', 'A model or an upscaler it names isn’t on your PC. Choose another and try again.'],
   lost: ['Forge stopped partway', 'Start it again on the Forge tab, then try once more.'],
-  interrupted: ['Your PC restarted before this one', 'Send it again when you’re ready.'],
+  interrupted: ['Your PC restarted during this one', 'Try it again when you’re ready.'],
   picture: ['The picture to work from is gone', 'Choose it again. Pictures from your phone are kept on the PC for three days.'],
   'adults-only': ['Choose an adult character', 'Revealing Inigo scenes are limited to characters on the adult allow-list. Choose another character or use an everyday scene.'],
   unknown: ['Forge couldn’t make this one', 'Change a setting and try again. The PC keeps the details in Forge’s own window.'],
@@ -41,6 +41,13 @@ export const spaceNote = (d: Drive, here = false): string => {
   const name = driveName(d);
   return d.full ? `${name[0]!.toUpperCase()}${name.slice(1)} is full. The queue goes on once there’s room.` : d.low ? `Room is running low. Deleted pictures still take some until ${here ? 'the' : 'the PC’s'} Recycle Bin is emptied.` : '';
 };
+
+/** Why nothing in the queue is being made, when that isn't just its turn. */
+export function held(status: Status | null, here = false): { title: string; text: string } | null {
+  if (status?.drive?.full) return { title: 'Waiting for room', text: spaceNote(status.drive, here) };
+  const state = status?.forge.state;
+  return !state || state === 'on' ? null : { title: 'Waiting for Forge', text: state === 'starting' ? 'It’s starting. The queue goes on by itself.' : 'The queue goes on once Forge is started.' };
+}
 
 export const pcName = () => link.get().status?.name ?? 'your PC';
 
