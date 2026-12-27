@@ -1,9 +1,12 @@
 """Settings, paired phones and pairing codes. Everything lives in helper/data."""
 from __future__ import annotations
 
+import contextlib
+import errno
 import hashlib
 import hmac
 import json
+import logging
 import os
 import secrets
 import sys
@@ -25,6 +28,7 @@ DEFAULTS = {
 }
 
 
+FULL = 500_000_000  # with less than this left on a drive, Windows itself starts to struggle
 WRITING = threading.Lock()  # one save at a time: two threads saving the same file would trip over its .tmp
 
 
@@ -32,8 +36,28 @@ def write_json(path: Path, value) -> None:
     with WRITING:
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(path.suffix + ".tmp")
-        tmp.write_text(json.dumps(value, ensure_ascii=False, indent=1), encoding="utf-8")
-        os.replace(tmp, path)
+        try:
+            tmp.write_text(json.dumps(value, ensure_ascii=False, indent=1), encoding="utf-8")
+            os.replace(tmp, path)
+        except OSError:
+            with contextlib.suppress(OSError):
+                tmp.unlink(missing_ok=True)
+            raise
+
+
+def no_room(e: BaseException) -> bool:
+    """Whether this went wrong because the drive is full."""
+    return isinstance(e, OSError) and (e.errno == errno.ENOSPC or getattr(e, "winerror", None) in (39, 112))
+
+
+def try_json(path: Path, value) -> bool:
+    """For what is also held in memory: a save that doesn't work now is made later, and nothing stops because of it."""
+    try:
+        write_json(path, value)
+        return True
+    except OSError as e:
+        logging.getLogger("forge_heart").warning("%s couldn't be saved: %s", path.name, type(e).__name__)
+        return False
 
 
 def read_json(path: Path, default):

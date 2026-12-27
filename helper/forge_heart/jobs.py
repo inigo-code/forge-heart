@@ -8,6 +8,7 @@ import ctypes
 import io
 import json
 import logging
+import re
 import secrets
 import time
 from pathlib import Path
@@ -20,12 +21,13 @@ from .downloads import Trouble
 from .forge import Forge
 from .library import read_infotext
 from .pictures import Gone, Pictures
-from .store import Store, read_json, write_json
+from .store import Store, no_room, read_json, try_json
 
 KEEP = 60
+UPLOAD = re.compile(r'"upload": "([0-9a-f]{24})"')
 EXT = {"PNG": "png", "JPEG": "jpg", "WEBP": "webp", "GIF": "gif", "AVIF": "avif"}
 STATES = {"queued", "working", "done", "failed", "stopped"}
-PROBLEMS = {"memory", "missing", "lost", "interrupted", "picture", "unknown"}
+PROBLEMS = {"memory", "space", "missing", "lost", "interrupted", "picture", "unknown"}
 
 
 def clean_job(raw: object) -> dict | None:
@@ -77,6 +79,8 @@ class Jobs:
                 j.update(state="failed", problem="interrupted")
         self.payloads: dict[str, dict] = {}
         self.wake = asyncio.Event()
+        self.unsaved = False
+        self.room = lambda: True  # whether the drives can take another picture
         self.run_id, self.changes = secrets.token_hex(3), 0
 
     @property
@@ -90,7 +94,22 @@ class Jobs:
         self.changes += 1
         for old in [j for j in self.jobs if j["state"] not in ("queued", "working")][:-KEEP]:
             self.forget(old["id"], save=False)
-        write_json(self.store.data / "jobs.json", self.jobs)
+        self.write()
+
+    def write(self) -> None:
+        self.unsaved = not try_json(self.store.data / "jobs.json", self.jobs)
+
+    def uploads(self) -> set[str]:
+        """The pictures sent here that waiting jobs still need."""
+        return set(UPLOAD.findall(json.dumps(list(self.payloads.values()))))
+
+    def tidy(self) -> None:
+        """Pictures kept here that no job in the list points at any more."""
+        wanted = {Path(im["path"]).name for j in list(self.jobs) for im in list(j["images"]) if im.get("temp")}
+        for p in self.dir.iterdir():
+            with contextlib.suppress(OSError):
+                if p.is_file() and p.name not in wanted and time.time() - p.stat().st_mtime > 3600:
+                    p.unlink()
 
     def find(self, jid: str) -> dict | None:
         return next((j for j in self.jobs if j["id"] == jid), None)
@@ -113,7 +132,8 @@ class Jobs:
             return False
         for im in job["images"]:
             if im.get("temp"):
-                (self.dir / Path(im["path"]).name).unlink(missing_ok=True)
+                with contextlib.suppress(OSError):  # being looked at just now; tidying up takes it later
+                    (self.dir / Path(im["path"]).name).unlink(missing_ok=True)
         self.jobs.remove(job)
         self.payloads.pop(jid, None)
         if save:
@@ -150,6 +170,7 @@ class Jobs:
     def task(job: dict) -> str:
         return f"task(forgeheart-{job['id']})"
 
+    AGAIN = 10  # seconds until a full drive is looked at again
     held = False  # while the speed check has Forge to itself, new ones wait
 
     async def run(self):
@@ -158,6 +179,13 @@ class Jobs:
             if job is None or self.held:
                 self.wake.clear()
                 await self.wake.wait()
+                continue
+            if not await asyncio.to_thread(self.room):  # it goes on by itself once there is some again
+                self.wake.clear()
+                with contextlib.suppress(TimeoutError):
+                    await asyncio.wait_for(self.wake.wait(), self.AGAIN)
+                continue
+            if self.held or job["state"] != "queued" or job not in self.jobs:  # stopped while the drive was looked at
                 continue
             await self.work(job)
 
@@ -196,9 +224,12 @@ class Jobs:
         except Exception as e:  # whatever went wrong ends this one only: the rest of the queue goes on
             if not isinstance(e, httpx.HTTPError):
                 logging.getLogger("forge_heart").exception("A job failed")
-            job["state"], job["problem"] = "failed", "lost" if not await self.forge.up(fresh=True) else "unknown"
+            job["state"], job["problem"] = "failed", "space" if no_room(e) else "lost" if not await self.forge.up(fresh=True) else "unknown"
         finally:
             self.awake(False)
+            if job.get("problem") == "memory":  # what's left of it would be in the way of the next one
+                with contextlib.suppress(httpx.HTTPError):
+                    await self.forge.http.post("/sdapi/v1/unload-checkpoint", timeout=60)
             for after in undo:
                 with contextlib.suppress(Exception):
                     await after()
@@ -217,6 +248,8 @@ class Jobs:
         text = r.text[:4000].lower()
         if "out of memory" in text or "outofmemory" in text:
             return "memory"
+        if "no space left" in text or "not enough space on the disk" in text:
+            return "space"
         if "not found" in text or "no checkpoint" in text:
             return "missing"
         return "unknown"
@@ -244,7 +277,12 @@ class Jobs:
                     folder = self.forge.path(self.forge.options().get("outdir_extras_samples") or "output/extras-images")
                     folder.mkdir(parents=True, exist_ok=True)
                 path = folder / f"{time.strftime('%Y%m%d-%H%M%S')}-{job['id']}-{n}.{fmt}"
-                path.write_bytes(raw)
+                try:
+                    path.write_bytes(raw)
+                except OSError:
+                    with contextlib.suppress(OSError):
+                        path.unlink(missing_ok=True)  # half a picture
+                    raise
                 entry = {"path": str(path), **({"temp": True} if folder == self.dir else {})}
             job["images"].append({**entry, "width": w, "height": h, "info": text})
 

@@ -5,8 +5,9 @@ import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } 
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { jobs, stopJob } from '@/lib/jobs';
+import { link } from '@/lib/pc';
 import type { Job } from '@/lib/types';
-import { left } from '@/lib/words';
+import { left, spaceNote } from '@/lib/words';
 import { Icon, Press, T } from '@/ui/parts';
 import { tellProblem } from '@/ui/say';
 import { HEAT, useC } from '@/ui/theme';
@@ -25,10 +26,10 @@ export function Heat({ job, small }: { job: Job; small?: boolean }) {
   }, [part, at]);
   const cover = useAnimatedStyle(() => ({ transform: [{ translateX: at.get() * w }] }));
 
-  const queued = job.state === 'queued';
+  const drive = link.useValue((l) => l.status?.drive), queued = job.state === 'queued', stuck = queued && drive?.full ? drive : null;
   const steps = p?.steps ?? 0, on = !queued && part > 0 && steps > 0;
-  const title = queued ? 'Waiting its turn' : job.kind === 'extras' ? 'Upscaling' : on ? `Step ${Math.min(steps, (p?.step ?? 0) + 1)} of ${steps}` : 'Getting ready';
-  const rest = queued ? null : on && p?.eta ? left(p.eta) : job.kind === 'extras' ? 'Large pictures take a minute or two' : 'Loading the model can take a minute';
+  const title = stuck ? 'Waiting for room' : queued ? 'Waiting its turn' : job.kind === 'extras' ? 'Upscaling' : on ? `Step ${Math.min(steps, (p?.step ?? 0) + 1)} of ${steps}` : 'Getting ready';
+  const rest = stuck ? spaceNote(stuck) : queued ? null : on && p?.eta ? left(p.eta) : job.kind === 'extras' ? 'Large pictures take a minute or two' : 'Loading the model can take a minute';
   const sub = [rest, (p?.rounds ?? 0) > 1 ? `part ${(p?.round ?? 0) + 1} of ${p?.rounds}` : null, waiting && !queued ? `${waiting} waiting` : null].filter(Boolean).join(', ');
   const act = (what: 'stop' | 'skip') => () => void stopJob(job.id, what).catch(tellProblem);
   const words = <><T v="strong">{title}</T>{sub ? <T v="small" numberOfLines={2}>{sub}</T> : null}</>;

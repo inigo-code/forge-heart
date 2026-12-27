@@ -42,7 +42,8 @@ from .pictures import LARGEST, Gone, Pictures
 from .schema import SECRET, Schemas
 from .shared import MOST, Shared
 from .forges import Search, is_forge, is_other
-from .store import Store
+from .space import Space
+from .store import Store, no_room
 from .tune import Tuner
 
 COOKIE = "forge_heart"
@@ -66,6 +67,7 @@ downloads = Downloads()
 setup = Setup(forge, jobs, extensions)
 search = Search()
 tuner = Tuner(forge, jobs)
+space = Space(store, forge, library, pictures, jobs, shared, civitai, tuner)
 KEY = secrets.token_urlsafe(32)  # a new one each time the helper starts
 ME = {"id": "pc", "name": "This PC"}
 
@@ -120,6 +122,10 @@ def api(needs_forge: bool = False):
                 return fail(e.code, 409)
             except httpx.HTTPError:
                 return fail("forge-off" if not await forge.up(fresh=True) else "forge-error", 502)
+            except OSError as e:
+                if not no_room(e):
+                    raise
+                return fail("no-room", 507)
         return go
     return wrap
 
@@ -176,7 +182,7 @@ async def status(request: Request):
     if forge.by:
         s["by"] = forge.by
     out = {"forge": s, "name": socket.gethostname(), "version": VERSION, "addresses": addresses(), "boot": forge.boot, "addons": [a.name for a in extra], "found": is_forge(store.forge_dir) if store.settings["forge_dir"] else False, "setup": setup.state,
-           "queued": sum(j["state"] == "queued" for j in jobs.jobs), "working": active and active["id"]}
+           "queued": sum(j["state"] == "queued" for j in jobs.jobs), "working": active and active["id"], "drive": next(iter(await run_in_threadpool(space.drives)), None)}
     if s["state"] == "on":
         o = forge.options()
         out["checkpoint"], out["preset"] = o.get("sd_model_checkpoint"), o.get("forge_preset")
@@ -338,8 +344,13 @@ async def small(path, width: str):
 async def picture(path, request: Request):
     width = request.query_params.get("w")
     if width and path.suffix.lower() not in (".mp4", ".webm", ".gif"):
-        with contextlib.suppress(Damaged):  # the picture itself goes instead: a screen may still draw part of it
+        try:
             path = await small(path, width)
+        except Damaged:  # the picture itself goes instead: a screen may still draw part of it
+            pass
+        except OSError as e:
+            if not no_room(e):
+                raise
     return FileResponse(path, headers={"Cache-Control": "private, max-age=86400"})
 
 
@@ -351,9 +362,13 @@ async def model_preview(request: Request):
     while path:
         try:
             await small(path, request.query_params.get("w") or "480")
-            return await picture(path, request)
         except Damaged:
             path = await library.without(kind, name, path)
+            continue
+        except OSError as e:
+            if not no_room(e):
+                raise
+        return await picture(path, request)
     return fail("gone", 404)
 
 
@@ -463,7 +478,9 @@ async def upload(request: Request):
             return fail("too-big", 413)
     try:
         return JSONResponse(await run_in_threadpool(pictures.keep, bytes(raw)), status_code=201)
-    except (OSError, ValueError, SyntaxError):
+    except (OSError, ValueError, SyntaxError) as e:
+        if no_room(e):
+            raise
         return fail("not-a-picture", 422)
 
 
@@ -523,6 +540,7 @@ async def forward(request: Request):
             body = json.dumps(await run_in_threadpool(pictures.fill, json.loads(body))).encode()
         except Gone:
             return fail("picture", 404)
+    space.touch()  # someone is using it
     r = await forge.http.request(target[0], target[1], content=body, headers={"content-type": "application/json"}, timeout=180)
     if r.status_code >= 400:
         return fail("refused", 422)
@@ -712,15 +730,18 @@ async def show(request: Request):
     elif body.get("what") in SHELF.values():
         kind = next(k for k, (f, _) in KINDS.items() if SHELF.get(f) == body["what"])
         path = await library.path_of(body["what"], str(body["name"])) if body.get("name") else civitai.roots(kind)[0]
+    elif body.get("what") == "bin":
+        subprocess.Popen("explorer.exe shell:RecycleBinFolder")
+        return JSONResponse({"ok": True})
     else:
-        path = {"extensions": extensions.root, "forge": store.forge_dir}.get(body.get("what")) or library.folders().get(str(body.get("folder")))
+        path = {"extensions": extensions.root, "forge": store.forge_dir, "models": store.forge_dir / "models", "pictures": next(iter(library.folders().values()), None)}.get(body.get("what")) or library.folders().get(str(body.get("folder")))
     if not path or not path.exists():
         return fail("gone", 404)
     subprocess.Popen(f'explorer.exe /select,"{path}"' if path.is_file() else f'explorer.exe "{path}"')
     return JSONResponse({"ok": True})
 
 
-MINE = {"start_with_window": False, "corner": True, "corner_picture": True}  # this PC's own choices, with what they start as
+MINE = {"start_with_window": False, "corner": True, "corner_picture": True, "ease": True}  # this PC's own choices, with what they start as
 
 
 @pc
@@ -732,6 +753,11 @@ async def mine(request: Request):
             elif k == "with_windows" and place.PACKED and isinstance(v, bool):
                 place.start_with_windows(v)
     return JSONResponse({**{k: store.settings.get(k, v) for k, v in MINE.items()}, **({"with_windows": place.starts()} if place.PACKED else {})})
+
+
+@pc
+async def space_page(request: Request):
+    return JSONResponse({"drives": await run_in_threadpool(space.drives), "parts": await run_in_threadpool(space.parts)})
 
 
 # Phones come in through one door, which Windows has to open.
@@ -933,9 +959,8 @@ def at_the_desk(port: int, launch, leave) -> None:
 
 @contextlib.asynccontextmanager
 async def life(app):
-    tasks = [asyncio.create_task(jobs.run()), *([asyncio.create_task(desk.run())] if desk else [])]
+    tasks = [asyncio.create_task(jobs.run()), asyncio.create_task(space.run()), *([asyncio.create_task(desk.run())] if desk else [])]
     await asyncio.to_thread(tuner.recover)
-    asyncio.get_running_loop().run_in_executor(library.painters, library.tidy)
     yield
     await tuner.cancel()
     for t in tasks:
@@ -967,7 +992,7 @@ app = Starlette(lifespan=life, routes=[
     Route("/fh/ask/{what}", forward, methods=["GET", "POST"]),
     Route("/fh/desktop", desktop, methods=P), Route("/fh/open/{ticket}", open_desktop, methods=G),
     Route("/fh/phones", phones, methods=G), Route("/fh/phones/{id}", forget, methods=["DELETE"]), Route("/fh/let-in", let_in, methods=P), Route("/fh/away", away_from_home, methods=["GET", "POST"]), Route("/fh/folder", folder, methods=P), Route("/fh/forges", forges, methods=["GET", "POST"]), Route("/fh/choose-folder", choose_folder, methods=P), Route("/fh/show", show, methods=P),
-    Route("/fh/mine", mine, methods=["GET", "POST"]), Route("/fh/launch", launch, methods=["GET", "POST"]), Route("/fh/tune", tune, methods=["GET", "POST"]), Route("/fh/version", version, methods=["GET", "POST"]),
+    Route("/fh/mine", mine, methods=["GET", "POST"]), Route("/fh/space", space_page, methods=G), Route("/fh/launch", launch, methods=["GET", "POST"]), Route("/fh/tune", tune, methods=["GET", "POST"]), Route("/fh/version", version, methods=["GET", "POST"]),
     Route("/fh/extensions", extension_list, methods=["GET", "POST"]), Route("/fh/extensions-known", extension_known, methods=G), Route("/fh/extensions/{name}", extension_one, methods=["POST", "DELETE"]),
     Route("/fh/civitai/key", civitai_key, methods=["GET", "POST", "DELETE"]), Route("/fh/civitai/search", civitai_search, methods=G), Route("/fh/civitai/places", civitai_places, methods=G),
     Route("/fh/downloads", download_list, methods=["GET", "POST"]), Route("/fh/downloads/{id}", download_one, methods=["POST", "DELETE"]),

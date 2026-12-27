@@ -20,7 +20,7 @@ from send2trash import send2trash
 
 from .forge import Forge
 from .kept import Favourites
-from .store import Store, read_json, write_json
+from .store import Store, read_json, try_json
 
 IMAGES = {".png", ".jpg", ".jpeg", ".webp", ".avif", ".gif"}
 MEDIA = IMAGES | {".mp4", ".webm"}
@@ -68,6 +68,7 @@ class Library:
         self.favourites = Favourites(store.data)
         self._folders: tuple[float, dict, dict] = (0.0, {}, {})
         self.locks: dict[str, asyncio.Lock] = {}
+        self.asked = time.time()  # when something was last searched for
         self.damaged: dict[str, int] = {}  # previews that can't be read, and when each was last changed
 
     # Models
@@ -87,7 +88,7 @@ class Library:
     async def make_cards(self, wanted: list[tuple[str, str, dict]]) -> list[dict]:
         loop = asyncio.get_running_loop()
         out = await asyncio.gather(*(loop.run_in_executor(self.pool, lambda w=w: self.card(w[0], w[1], **w[2])) for w in wanted))
-        await asyncio.to_thread(write_json, self.store.data / "cards.json", dict(self.cards))
+        await asyncio.to_thread(try_json, self.store.data / "cards.json", dict(self.cards))
         return list(out)
 
     async def listed(self, what: str):
@@ -214,7 +215,12 @@ class Library:
             except (OSError, ValueError, SyntaxError) as e:
                 raise Damaged(path) from e
             tmp = out.with_suffix(f".{os.getpid()}.{id(im)}.tmp")
-            im.save(tmp, "WEBP", quality=82, method=3)
+            try:
+                im.save(tmp, "WEBP", quality=82, method=3)
+            except OSError:
+                with contextlib.suppress(OSError):
+                    tmp.unlink(missing_ok=True)
+                raise
             try:
                 os.replace(tmp, out)
             except PermissionError:  # two asked at once, and the other one's copy is being read
@@ -224,6 +230,7 @@ class Library:
         return out
 
     SMALL_MOST = 600 * 1024 * 1024
+    SMALL_LOW = 100 * 1024 * 1024  # while the drive is low on room
 
     def tidy(self, most: int = SMALL_MOST) -> None:
         """Small copies are only there for speed. Past a size the oldest go, and are made again if they're looked at."""
@@ -241,6 +248,18 @@ class Library:
                 with contextlib.suppress(OSError):
                     os.unlink(path)
                     total -= size
+
+    def rest(self, after: float = 3600) -> None:
+        """Lets go of what's only held to be quick: the words of every picture, the list of tags, and models that aren't there any more."""
+        if time.time() - self.asked > after:
+            self.texts.clear()
+            self.tags = None
+        for folder in list(self.dirs):
+            if not os.path.isdir(folder):
+                self.dirs.pop(folder, None)
+        for file in list(self.cards):
+            if not os.path.exists(file):
+                self.cards.pop(file, None)
 
     @staticmethod
     def measure(path: Path) -> tuple[int, int]:
@@ -318,6 +337,7 @@ class Library:
 
     def _text(self, at: float, path: str) -> str:
         """What a picture says about itself, for the search. Kept, because every letter typed asks for all of them again."""
+        self.asked = time.time()
         text = self.texts.get((path, at))
         if text is None:
             text = read_infotext(Path(path)).lower()[:6000]
@@ -370,21 +390,23 @@ class Library:
 
     # Words
     def find_tags(self, q: str, limit: int = 12) -> list[dict]:
-        if self.tags is None:
+        self.asked, known = time.time(), self.tags
+        if known is None:
             name = self.forge.options().get("tac_tagFile") or "danbooru.csv"
             path = self.store.forge_dir / "extensions" / "a1111-sd-webui-tagcomplete" / "tags" / Path(name).name
-            self.tags = []
+            known = []
             if path.is_file():
                 with open(path, encoding="utf-8", newline="") as f:
                     for row in csv.reader(f):
                         if len(row) >= 3 and row[2].isdigit():
-                            self.tags.append((row[0], int(row[1] or 0), int(row[2]), row[3] if len(row) > 3 else ""))
-                self.tags.sort(key=lambda t: -t[2])
+                            known.append((row[0], int(row[1] or 0), int(row[2]), row[3] if len(row) > 3 else ""))
+                known.sort(key=lambda t: -t[2])
+            self.tags = known
         q = re.sub(r"\s+", "_", q.strip().lower())
         if len(q) < 2:
             return []
         starts, inside, alias = [], [], []
-        for t in self.tags:
+        for t in known:
             if t[0].startswith(q):
                 starts.append((t, None))
                 if len(starts) >= limit:

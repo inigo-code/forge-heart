@@ -22,7 +22,7 @@ export const jobs = store<Jobs>({ list: [], read: false, now: null, shown: null,
 
 export const busy = (j: Job) => j.state === 'queued' || j.state === 'working';
 const STATES = new Set<Job['state']>(['queued', 'working', 'done', 'failed', 'stopped']);
-const PROBLEMS = new Set<NonNullable<Job['problem']>>(['memory', 'missing', 'lost', 'interrupted', 'picture', 'unknown']);
+const PROBLEMS = new Set<NonNullable<Job['problem']>>(['memory', 'space', 'missing', 'lost', 'interrupted', 'picture', 'unknown']);
 const positive = (value: unknown, fallback = 0) => Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : fallback;
 
 /** Older helpers and interrupted saves can leave partial job objects. Normalize at the boundary so list, image and queue screens never crash. */

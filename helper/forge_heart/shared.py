@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import secrets
 from pathlib import Path
 
-from .store import read_json, write_json
+from .store import read_json, try_json
 
 MOST = 8 * 1024 * 1024
 
@@ -22,6 +23,14 @@ class Shared:
         self.values: dict = kept.get("values") or {}
         self.at: dict[str, int] = kept.get("at") or {}  # when each was last changed, the ones since dropped as well
         self.news = asyncio.Event()
+        self.unsaved = False
+
+    def write(self) -> None:
+        self.unsaved = not try_json(self.path, {"id": self.id, "rev": self.rev, "values": self.values, "at": self.at})
+
+    def uploads(self) -> set[str]:
+        """The pictures sent here that Make is still set to."""
+        return set(re.findall(r'"upload": "([0-9a-f]{24})"', json.dumps(self.values)))
 
     def since(self, rev: int, of: str) -> dict:
         """Everything changed after `rev`, or all of it for someone who doesn't know this set yet."""
@@ -49,7 +58,7 @@ class Shared:
             for k in gone:
                 del self.values[k]
             self.at.update(dict.fromkeys([*new, *gone], self.rev))
-            write_json(self.path, {"id": self.id, "rev": self.rev, "values": self.values, "at": self.at})
+            self.write()
             self.news.set()
             self.news = asyncio.Event()
         return self.rev

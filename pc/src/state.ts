@@ -5,7 +5,7 @@ import { store } from '@/lib/store';
 import type { Source } from '@/lib/types';
 
 export type View = 'make' | 'pictures' | 'models' | 'forge';
-export type ForgePane = 'settings' | 'extensions' | 'updates' | 'phones' | 'tune' | 'launch' | 'app' | 'about';
+export type ForgePane = 'settings' | 'extensions' | 'updates' | 'phones' | 'tune' | 'launch' | 'space' | 'app' | 'about';
 type Ui = {
   view: View;
   pane: ForgePane;

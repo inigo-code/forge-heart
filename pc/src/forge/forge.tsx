@@ -19,6 +19,7 @@ import { About } from './about';
 import { ExtensionsPage } from './extensions';
 import { OtherForge } from './forges';
 import css from './pages.css?raw';
+import { SpacePage } from './space';
 import { TunePage } from './tune';
 import type { Tune } from './tune';
 
@@ -36,7 +37,7 @@ export function useAsk<T>(path: string, every = 0) {
 }
 type Version = { now: string; at: number; newest: string; same: boolean; git: boolean; looked?: number; before: string | null; ours: string | null; page: string; caring: { what: 'update' | 'back' | 'repair'; state: 'working' | 'done' | 'failed'; problem?: string } | null };
 type Phones = { code: string; qr: string; addresses: { url: string; kind: 'home' | 'away' }[]; open: boolean; phones: { id: string; name: string; paired: number; seen?: number; via?: 'home' | 'away' }[] };
-export type Mine = { start_with_window: boolean; corner: boolean; corner_picture: boolean; with_windows?: boolean };
+export type Mine = { start_with_window: boolean; corner: boolean; corner_picture: boolean; ease: boolean; with_windows?: boolean };
 const HERE = /^(txt2img|img2img|extras|pnginfo|settings|extensions)$/;
 
 export async function restart() {
@@ -46,7 +47,7 @@ export async function restart() {
 }
 
 export function ForgeView() {
-  const pane = ui.useValue((u) => u.pane), own = ui.useValue((u) => u.own), link_ = link.useValue((l) => l), on = forgeOn(link_), forge = link_.status?.forge, mem = link_.status?.memory, tabs = schemas.useValue((s) => s.txt2img?.tabs) ?? [];
+  const pane = ui.useValue((u) => u.pane), own = ui.useValue((u) => u.own), link_ = link.useValue((l) => l), on = forgeOn(link_), forge = link_.status?.forge, drive = link_.status?.drive, mem = link_.status?.memory, tabs = schemas.useValue((s) => s.txt2img?.tabs) ?? [];
   const version = useAsk<Version>('/fh/version'), phones = useAsk<Phones>('/fh/phones', pane === 'phones' && !own ? 2500 : 30000), mine = useAsk<Mine>('/fh/mine'), tune = useAsk<Tune>('/fh/tune'), [busy, setBusy] = useState(false);
   const caring = version.got?.caring?.state === 'working';
   useEffect(() => { if (!caring) return; const t = setInterval(() => void version.read(), 1500); return () => clearInterval(t); }, [caring, version]);
@@ -71,6 +72,7 @@ export function ForgeView() {
           <Row icon="puzzle-piece" t="Extensions" on={at('extensions')} go={() => turn('extensions')} />
           <Row icon="arrows-clockwise" t="Updates and repair" s={!version.got ? '' : !version.got.git ? '' : caring ? 'Working on it' : version.got.same ? `Forge Neo ${tidy(version.got.now)}` : `${version.got.newest} is out`} lit={!!version.got?.git && !version.got.same} on={at('updates')} go={() => turn('updates')} />
           <Row icon="gauge" t="Tune for this PC" s={!tune.got ? '' : tuning ? 'Checking the speed' : tune.got.fits || tune.got.settled ? '' : 'Could be quicker'} lit={!!tune.got && !tuning && !tune.got.fits && !tune.got.settled} on={at('tune')} go={() => turn('tune')} />
+          <Row icon="hard-drives" t="Space and memory" s={drive ? `${size(drive.free)} free` : ''} lit={!!drive?.low} on={at('space')} go={() => turn('space')} />
           <Row icon="rocket-launch" t="Launch options" on={at('launch')} go={() => turn('launch')} />
           <Row icon="device-mobile" t="Phones" s={seen ? (seen.seen && Date.now() / 1000 - seen.seen < 40 ? `${seen.name} is connected` : seen.name) : phones.got ? 'None paired yet' : ''} on={at('phones')} go={() => turn('phones')} />
           <Row icon="app-window" t="This app" on={at('app')} go={() => turn('app')} />
@@ -80,13 +82,13 @@ export function ForgeView() {
         <h3 style={{ margin: '22px 0 8px' }}>Forge’s own pages</h3>
         {on ? <nav className="fl" aria-label="Forge’s own pages">{tabs.filter((t) => !HERE.test(t.id)).map((t) => <Row key={t.id} t={t.title} on={own === t.title} go={() => ui.set({ own: t.title })} />)}<Row t="The whole page" on={own === '*'} go={() => ui.set({ own: '*' })} /></nav> : <small>They open here once Forge is on.</small>}
       </div></div>
-      {own ? <Own key={own} tab={own} on={on} /> : pane === 'settings' ? <Settings on={on} /> : pane === 'extensions' ? <ExtensionsPage /> : pane === 'updates' ? <Updates v={version.got} problem={version.problem} read={version.read} /> : pane === 'phones' ? <PhonesPage p={phones.got} read={phones.read} /> : pane === 'tune' ? <TunePage got={tune.got} set={tune.setGot} problem={tune.problem} read={() => void readTune()} /> : pane === 'launch' ? <Launch /> : pane === 'about' ? <About /> : <ThisApp m={mine.got} change={change} />}
+      {own ? <Own key={own} tab={own} on={on} /> : pane === 'settings' ? <Settings on={on} /> : pane === 'extensions' ? <ExtensionsPage /> : pane === 'updates' ? <Updates v={version.got} problem={version.problem} read={version.read} /> : pane === 'phones' ? <PhonesPage p={phones.got} read={phones.read} /> : pane === 'tune' ? <TunePage got={tune.got} set={tune.setGot} problem={tune.problem} read={() => void readTune()} /> : pane === 'launch' ? <Launch /> : pane === 'about' ? <About /> : pane === 'space' ? <SpacePage m={mine.got} change={change} /> : <ThisApp m={mine.got} change={change} />}
     </>
   );
 }
 const long = (s: number) => (s < 90 ? 'a minute' : s < 5400 ? many(Math.round(s / 60), 'minute') : s < 129600 ? many(Math.round(s / 3600), 'hour') : many(Math.round(s / 86400), 'day'));
 const tidy = (v: string) => v.replace(/-\d+-g[0-9a-f]+$/, ' and newer');
-const Gauge = ({ name, used, total }: { name: string; used: number; total: number }) => <div className="ga"><p><span>{name}</span><span>{(used / 1073741824).toFixed(1)} of {(total / 1073741824).toFixed(1)} GB</span></p><div style={{ '--p': `${(used / total) * 100}%` } as React.CSSProperties} /></div>;
+export const Gauge = ({ name, used, total, says }: { name: string; used: number; total: number; says?: string }) => <div className="ga"><p><span>{name}</span><span>{says ?? `${(used / 1073741824).toFixed(1)} of ${(total / 1073741824).toFixed(1)} GB`}</span></p><div style={{ '--p': `${(used / total) * 100}%` } as React.CSSProperties} /></div>;
 const Row = ({ icon, t, s, on, lit, go }: { icon?: string; t: string; s?: string; on: boolean; lit?: boolean; go: () => void }) => <button type="button" aria-current={on} onClick={go}>{icon ? <I n={icon} f={on && 'fill'} /> : null}<span className="cut">{t}</span>{s ? <small className={`cut ${lit ? 'lit' : ''}`}>{s}</small> : null}</button>;
 
 /** Forge's own page inside the window, in this app's colours. */

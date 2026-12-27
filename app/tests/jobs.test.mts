@@ -60,3 +60,6 @@ test('valid job records keep their identity and metadata', () => {
   assert.equal(job.problem, 'picture');
   assert.equal(job.count, 4);
 });
+test('a full drive keeps its own reason', () => {
+  assert.equal(normaliseJob({ id: 'a', state: 'failed', problem: 'space' })?.problem, 'space');
+});

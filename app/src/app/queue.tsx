@@ -5,7 +5,7 @@ import { FlatList, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { busy, forgetJob, forgetJobs, jobs, stopJob } from '@/lib/jobs';
-import { pictureOf } from '@/lib/pc';
+import { link, pictureOf } from '@/lib/pc';
 import { removed } from '@/lib/pictures';
 import type { Job } from '@/lib/types';
 import { JOB, ago, many } from '@/lib/words';
@@ -41,6 +41,7 @@ export default function Queue() {
   const now = list.find((j) => j.state === 'working');
   const waiting = list.filter((j) => j.state === 'queued').reverse();
   const past = list.filter((j) => !busy(j));
+  const full = link.useValue((l) => !!l.status?.drive?.full), top = now ?? (full ? waiting[0] : undefined); // a full drive keeps all of them waiting, and the bar says so
   const clear = () => confirm({ title: 'Clear the finished ones?', text: 'Only this list is cleared. The pictures stay on your PC.', yes: 'Clear', onYes: () => void forgetJobs(past.map((j) => j.id)).catch(tellProblem) });
   const stopAll = () => confirm({ title: `Remove ${many(waiting.length, 'waiting job')}?`, text: 'The one being made now carries on.', yes: 'Remove', danger: true, onYes: () => void Promise.all(waiting.map((j) => stopJob(j.id))).catch(tellProblem) });
   const line = (j: Job, first: boolean) => {
@@ -66,7 +67,7 @@ export default function Queue() {
   return (
     <Page>
       <Top title="Queue" />
-      {now ? <View style={{ marginHorizontal: GUTTER, marginBottom: 6 }}><Heat job={now} small /></View> : null}
+      {top ? <View style={{ marginHorizontal: GUTTER, marginBottom: 6 }}><Heat job={top} small /></View> : null}
       {!read ? <Wait /> : (
         <FlatList data={items} keyExtractor={(i) => i.key} contentContainerStyle={{ paddingBottom: insets.bottom + 24, flexGrow: 1 }} showsVerticalScrollIndicator={false}
           ListEmptyComponent={now ? undefined : <Empty title="Nothing in the queue" text="Send as many pictures as you like. Your PC makes them one after another, even while this phone is asleep." />}

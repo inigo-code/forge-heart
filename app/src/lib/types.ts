@@ -56,11 +56,13 @@ export type Job = {
   hires?: boolean;
   /** The phone, or this PC, that sent it. */
   by?: { id: string; name: string } | null;
-  problem?: 'memory' | 'missing' | 'lost' | 'interrupted' | 'picture' | 'adults-only' | 'unknown';
+  problem?: 'memory' | 'space' | 'missing' | 'lost' | 'interrupted' | 'picture' | 'adults-only' | 'unknown';
 };
 export type Progress = { progress?: number; eta?: number | null; live_preview?: string | null; id_live_preview?: number; step?: number; steps?: number; round?: number; rounds?: number };
 
 export type Address = { url: string; kind: 'home' | 'away' };
+/** The drive the pictures go to. Low is worth saying; full makes the queue wait. */
+export type Drive = { drive: string; free: number; total: number; low: boolean; full: boolean };
 export type Status = {
   forge: { state: 'on' | 'off' | 'starting' | 'stopping'; step?: string; seconds?: number; failed?: boolean; since?: number | null; by?: { id: string; name: string } | null };
   name: string;
@@ -78,6 +80,7 @@ export type Status = {
   found?: boolean;
   setup?: 'none' | 'working' | 'paused' | 'failed' | 'done';
   by?: { id: string; name: string } | null;
+  drive?: Drive | null;
   memory?: { gpu: { free: number; used: number; total: number } | null; ram: { free: number; used: number; total: number } };
 };
 

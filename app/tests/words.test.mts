@@ -43,3 +43,12 @@ test('a rule reaches both ends and lands on round numbers', () => {
   assert.equal(snap(0.333, 0, 1, 0.05), 0.35);
   for (const [a, b] of [[0, 1], [1, 150], [64, 2048], [-1, 1], [5, 5]] as const) assert.ok(marks(a, b, 8).at.length <= 9, `${a} to ${b}`);
 });
+test('a drive is called by its letter, and speaks up only when there is little left', async () => {
+  const { driveName, spaceNote } = await import('../src/lib/words.ts');
+  const d = { drive: 'C:', free: 4e9, total: 5e11, low: true, full: false };
+  assert.equal(driveName(d), 'drive C');
+  assert.equal(driveName({ ...d, drive: '\\\\NAS\\PICTURES' }), 'the drive with your pictures');
+  assert.match(spaceNote(d), /^Room is running low\./);
+  assert.match(spaceNote({ ...d, full: true }), /^Drive C is full\./);
+  assert.equal(spaceNote({ ...d, low: false }), '');
+});

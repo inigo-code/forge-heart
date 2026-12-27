@@ -1,5 +1,5 @@
 import { Problem, link } from './pc';
-import type { Job } from './types';
+import type { Drive, Job } from './types';
 
 /** Every reason something didn't work, in plain words. Nothing technical is ever shown. */
 const WORDS: Record<string, string> = {
@@ -17,6 +17,7 @@ const WORDS: Record<string, string> = {
   'not-a-picture': 'That file isn’t a picture Forge can read.',
   'no-picture': 'Choose a picture first.',
   'no-info': 'There are no settings saved in that picture.',
+  'no-room': 'There’s no room left on your PC’s drive. Make some there, then try again.',
   'adults-only': 'Choose an adult character for that Inigo scene, or use an everyday scene.',
 };
 export const FAILED = 'That didn’t work. Try again.';
@@ -25,12 +26,20 @@ export const say = (e: unknown): string => (e instanceof Problem ? (WORDS[e.code
 
 export const JOB: Record<NonNullable<Job['problem']>, [string, string]> = {
   memory: ['Out of graphics memory', 'Try a smaller size or fewer pictures at once, or free the memory on the Forge tab.'],
+  space: ['No room left on your PC', 'Make some room on the drive with your pictures, then try again.'],
   missing: ['Something it needs is missing', 'A model or an upscaler it names isn’t on your PC. Choose another and try again.'],
   lost: ['Forge stopped partway', 'Start it again on the Forge tab, then try once more.'],
   interrupted: ['Your PC restarted before this one', 'Send it again when you’re ready.'],
   picture: ['The picture to work from is gone', 'Choose it again. Pictures from your phone are kept on the PC for three days.'],
   'adults-only': ['Choose an adult character', 'Revealing Inigo scenes are limited to characters on the adult allow-list. Choose another character or use an everyday scene.'],
   unknown: ['Forge couldn’t make this one', 'Change a setting and try again. The PC keeps the details in Forge’s own window.'],
+};
+
+/** A drive by its letter. One on the network has a long address instead, which says nothing to anyone. */
+export const driveName = (d: { drive: string }) => (/^[A-Z]:/i.test(d.drive) ? `drive ${d.drive[0]!.toUpperCase()}` : 'the drive with your pictures');
+export const spaceNote = (d: Drive, here = false): string => {
+  const name = driveName(d);
+  return d.full ? `${name[0]!.toUpperCase()}${name.slice(1)} is full. The queue goes on once there’s room.` : d.low ? `Room is running low. Deleted pictures still take some until ${here ? 'the' : 'the PC’s'} Recycle Bin is emptied.` : '';
 };
 
 export const pcName = () => link.get().status?.name ?? 'your PC';

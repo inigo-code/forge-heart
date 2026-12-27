@@ -7,7 +7,7 @@ import { forgeOn, link } from '@/lib/pc';
 import { isFav, removed, stars, viewing } from '@/lib/pictures';
 import type { Seen } from '@/lib/pictures';
 import type { Job, Picture, Stroke } from '@/lib/types';
-import { left, many, took } from '@/lib/words';
+import { left, many, spaceNote, took } from '@/lib/words';
 
 import { again, bin, copyPicture, copyText, favourite, infoOf, power, show, toImage, toUpscale } from '~/acts';
 import { before, ui } from '~/state';
@@ -74,14 +74,14 @@ function Nothing() {
 const act = (id: string, what: 'stop' | 'skip') => () => void stopJob(id, what).catch(tellProblem);
 /** The bar heats from straw to blue as the picture forms, the way steel colours as a smith tempers it. */
 export function useHeat(job: Job | null) {
-  const p = jobs.useValue((s) => (job && s.now?.id === job.id ? s.now.progress : null)), waiting = jobs.useValue((s) => s.list.filter((j) => j.state === 'queued').length), [most, setMost] = useState({ id: '', at: 0 });
+  const p = jobs.useValue((s) => (job && s.now?.id === job.id ? s.now.progress : null)), waiting = jobs.useValue((s) => s.list.filter((j) => j.state === 'queued').length), drive = link.useValue((l) => l.status?.drive), [most, setMost] = useState({ id: '', at: 0 });
   const part = Math.min(1, Math.max(0, p?.progress ?? 0)), id = job?.id ?? '';
   // It never cools: a second pass recounts, and the bar would jump back.
   useEffect(() => setMost((m) => (m.id !== id || part > m.at || m.at - part > 0.5 ? { id, at: part } : m)), [id, part]);
-  const queued = job?.state === 'queued', steps = p?.steps ?? 0, on = !queued && part > 0 && steps > 0, extras = job?.kind === 'extras';
-  const rest = queued ? null : on && p?.eta ? left(p.eta) : extras ? 'Large pictures take a minute or two' : 'Loading the model can take a minute';
+  const queued = job?.state === 'queued', stuck = queued && drive?.full ? drive : null, steps = p?.steps ?? 0, on = !queued && part > 0 && steps > 0, extras = job?.kind === 'extras';
+  const rest = stuck ? spaceNote(stuck, true) : queued ? null : on && p?.eta ? left(p.eta) : extras ? 'Large pictures take a minute or two' : 'Loading the model can take a minute';
   return {
-    at: most.id === id ? most.at * 100 : 0, title: queued ? 'Waiting its turn' : extras ? 'Upscaling' : on ? `Step ${Math.min(steps, (p?.step ?? 0) + 1)} of ${steps}` : 'Getting ready',
+    at: most.id === id ? most.at * 100 : 0, title: stuck ? 'Waiting for room' : queued ? 'Waiting its turn' : extras ? 'Upscaling' : on ? `Step ${Math.min(steps, (p?.step ?? 0) + 1)} of ${steps}` : 'Getting ready',
     text: [rest, (p?.rounds ?? 0) > 1 ? `part ${(p?.round ?? 0) + 1} of ${p?.rounds}` : null, waiting && !queued ? `${waiting} waiting` : null].filter(Boolean).join(', '),
   };
 }

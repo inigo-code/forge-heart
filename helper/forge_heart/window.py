@@ -244,7 +244,7 @@ def run(kind: str, port: int, launch) -> None:
 
         winforms.BrowserView.BrowserForm = Card
     # Repainting from nothing shows as a white flash when a window comes back.
-    os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = "--disable-features=ElasticOverscroll,CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows"
+    os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = "--disable-features=ElasticOverscroll,CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows --disk-cache-size=83886080"
     webview.settings["ALLOW_DOWNLOADS"] = True
     page = f"http://127.0.0.1:{port}/"
     common = {"text_select": True, "zoomable": True, "background_color": "#1c2833" if shell.look.get("night", True) else "#e4e9ec"}

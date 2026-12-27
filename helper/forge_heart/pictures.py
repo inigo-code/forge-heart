@@ -6,6 +6,7 @@ A stroke: {"w": width, "points": [x, y, x, y, ...], "color": "#rrggbb", "erase":
 from __future__ import annotations
 
 import base64
+import contextlib
 import io
 import re
 import secrets
@@ -16,6 +17,7 @@ from PIL import Image, ImageDraw, ImageOps
 
 LARGEST = 60 * 1024 * 1024
 UPLOAD_LIFE = 3 * 86400
+UPLOADS_MOST = 1024 ** 3
 
 
 class Gone(Exception):
@@ -32,17 +34,38 @@ class Pictures:
             im.load()
             turned = ImageOps.exif_transpose(im)
             name = secrets.token_hex(12)
-            if turned.size == im.size and im.format in ("PNG", "JPEG", "WEBP") and im.getexif().get(0x0112, 1) == 1:
-                (self.dir / name).write_bytes(raw)
-            else:
-                turned.convert("RGBA" if "A" in turned.getbands() else "RGB").save(self.dir / name, "PNG", compress_level=1)
-            self.tidy()
+            try:
+                if turned.size == im.size and im.format in ("PNG", "JPEG", "WEBP") and im.getexif().get(0x0112, 1) == 1:
+                    (self.dir / name).write_bytes(raw)
+                else:
+                    turned.convert("RGBA" if "A" in turned.getbands() else "RGB").save(self.dir / name, "PNG", compress_level=1)
+            except OSError:
+                with contextlib.suppress(OSError):
+                    (self.dir / name).unlink(missing_ok=True)  # half a picture
+                raise
             return {"upload": name, "width": turned.width, "height": turned.height}
 
-    def tidy(self):
+    def tidy(self, waiting: set[str] = frozenset(), chosen: set[str] = frozenset(), most: int = UPLOADS_MOST) -> None:
+        """Sent pictures go after three days, and the oldest sooner when there are very many. One that a waiting job needs stays, and so
+        does one that Make is set to, for its three days."""
+        now, kept = time.time(), []
         for p in self.dir.iterdir():
-            if p.is_file() and time.time() - p.stat().st_mtime > UPLOAD_LIFE:
-                p.unlink(missing_ok=True)
+            with contextlib.suppress(OSError):
+                if not p.is_file() or p.name in waiting:
+                    continue
+                st = p.stat()
+                if now - st.st_mtime > UPLOAD_LIFE:
+                    p.unlink()
+                else:
+                    kept.append((st.st_mtime, st.st_size, p))
+        total = sum(size for _, size, _ in kept)
+        for at, size, p in sorted(kept):
+            if total <= most or now - at < 3600:
+                break
+            if p.name not in chosen:
+                with contextlib.suppress(OSError):
+                    p.unlink()
+                    total -= size
 
     def path(self, ref: dict) -> Path:
         if key := ref.get("key"):
