@@ -223,7 +223,8 @@ export function useModelName() {
   const [old, setOld] = useState(() => localStorage.getItem('model-name') ?? '');
   useEffect(() => { if (live && live !== old) { localStorage.setItem('model-name', live); setOld(live); } }, [live, old]);
   const vae = p?.modules.length ? p.modules.map((m) => plain(m.split(/[\\/]/).pop()!)).join(', ') : 'automatic VAE', preset = p?.names.find((n) => n[1] === p.now)?.[0];
-  return { name: live ?? old, text: preset ? `${preset} preset, ${vae}` : 'Forge’s model', none: cards !== null && !cards.length };
+  const now = live ?? old, card = now ? cards?.find((k) => k.title === now || plain(k.name) === plain(now)) : undefined;
+  return { pic: card?.preview ? card.name : null, name: live ?? old, text: preset ? `${preset} preset, ${vae}` : 'Forge’s model', none: cards !== null && !cards.length };
 }
 function Model() {
   const on = link.useValue(forgeOn), live = link.useValue((l) => l.status?.checkpoint), p = presets.useValue((s) => s.list), cards = useShelf('checkpoints'), modules = useShelf('modules');

@@ -16,6 +16,32 @@ from .roles import current_costume_role, keep_role_tag
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
+_KEEP_MIRRORS = False
+_MIRROR_TAG_RE = re.compile(
+    r"^(looking_at_mirror|mirror|mirror_reflection|hand_mirror|bathroom_mirror)$"
+)
+# Whole tokens. `bath` does not match bathroom. `water` matches water_reflection.
+_WATERISH_RE = re.compile(
+    r"(?:^|_)(?:pool|ocean|sea|lake|river|water|rain|puddle|waterfall|onsen|"
+    r"bathtub|bathhouse|bathing|shower|beach|wet|bath)(?:_|$)"
+)
+
+
+def set_keep_mirrors(on: bool) -> None:
+    global _KEEP_MIRRORS
+    _KEEP_MIRRORS = bool(on)
+
+
+def keep_mirrors() -> bool:
+    return _KEEP_MIRRORS
+
+
+def text_asks_mirror(text: str) -> bool:
+    for part in re.split(r"[,;\n]", str(text or "")):
+        if _MIRROR_TAG_RE.match(norm_tag(part)):
+            return True
+    return False
+
 _RULES: dict[str, Any] | None = None
 _CHARS: dict[str, Any] | None = None
 _MALE_IDS: set[str] | None = None
@@ -90,12 +116,11 @@ def _set(seq) -> set[str]:
 
 
 def norm_tag(t: str) -> str:
-    return _norm_text(str(t or ""))
+    return _clean_tag(str(t or ""))
 
 
-@lru_cache(maxsize=16384)
-def _norm_text(t: str) -> str:
-    """Cached: one prompt asks for the same few hundred tags tens of thousands of times."""
+@lru_cache(maxsize=16384)  # the same tags come by thousands of times per prompt
+def _clean_tag(t: str) -> str:
     s = t.strip().lower().replace(" ", "_")
     # Strip (tag:1.2) / ((tag:1.3)) weight wrappers so anchored rules and the
     # NSFW wall see the bare tag. Mirrors JS normTag.
@@ -113,16 +138,71 @@ def _norm_text(t: str) -> str:
     return s
 
 
+_REPEAT_HAIR_COLOR = re.compile(
+    r"^(?:black|white|blonde|brown|red|blue|green|pink|purple|aqua|silver|grey|gray|orange|"
+    r"yellow|turquoise|light_brown|dark_blue|platinum_blonde|multicolored|two-tone|gradient)_hair$"
+)
+_REPEAT_HAIR_LENGTH = re.compile(
+    r"^(?:bald|very_short_hair|short_hair|medium_hair|long_hair|very_long_hair|absurdly_long_hair)$"
+)
+_REPEAT_HAIR_STYLE = re.compile(
+    r"^(?:twintails|ponytail|high_ponytail|side_ponytail|low_ponytail|braid|twin_braids|"
+    r"french_braid|single_braid|hair_bun|double_bun|hime_cut|drill_hair|half_updo|"
+    r"wavy_hair|straight_hair|curly_hair|messy_hair|bob_cut|pixie_cut)$"
+)
+_REPEAT_EYES = re.compile(r"_eyes$|^heterochromia$")
+_REPEAT_SKIN = re.compile(r"_skin$|^tan$")
+_REPEAT_BREASTS = re.compile(
+    r"^(?:tiny|small|medium|large|huge|gigantic|bursting|big)_breasts$|^flat_chest$"
+)
+_REPEAT_BUILD = re.compile(
+    r"^(?:petite|slim|skinny|athletic|curvy|plump|muscular|toned|tall|hourglass|thick|chubby|"
+    r"wide_hips|narrow_waist|thick_thighs|huge_ass|belly|soft_belly)$"
+)
+
+
+def _repeatable_identity(key: str) -> bool:
+    """Hair, eyes, skin, and build may be said again for the next person."""
+    return bool(
+        _REPEAT_HAIR_COLOR.match(key)
+        or _REPEAT_HAIR_LENGTH.match(key)
+        or _REPEAT_HAIR_STYLE.match(key)
+        or _REPEAT_EYES.search(key)
+        or _REPEAT_SKIN.search(key)
+        or _REPEAT_BREASTS.match(key)
+        or _REPEAT_BUILD.match(key)
+    )
+
+
+def _person_edge(raw: str) -> bool:
+    """A character id, or the series paren that sits in front of her hair."""
+    text = str(raw or "").strip().replace("\\", "")
+    if re.search(r"_\([^)]+\)$", text):
+        return True
+    if re.fullmatch(r"\([^(),]+\)$", text) and not re.search(r":\d", text):
+        inner = text[1:-1]
+        if re.search(r"_(?:hair|eyes|skin|dress|shirt)$", inner):
+            return False
+        return True
+    return False
+
+
 def uniq(tags: list[str]) -> list[str]:
+    items = [str(t).strip() for t in (tags or []) if str(t).strip()]
+    # One person still collapses to a single hair and a single build.
+    allow = _more_than_one(items)
     seen = set()
     out = []
-    for t in tags or []:
-        t = str(t).strip()
+    for t in items:
         k = norm_tag(t)
-        if not k or k in seen:
+        if not k:
+            continue
+        if allow and _person_edge(t):
+            seen = {key for key in seen if not _repeatable_identity(key)}
+        if k in seen:
             continue
         seen.add(k)
-        out.append(t.strip())
+        out.append(t)
     return out
 
 
@@ -244,6 +324,7 @@ def strip_style_clashes(tags: list[str]) -> list[str]:
     style = bool(_STYLE_LORA_RE.search(low))
     natural_breasts = bool(re.search(r"natural[_ ]breasts?", low))
     thick = bool(re.search(r"thick[_ ]thighs", low))
+    pair = _more_than_one(raw_tags)
     dutch = bool(re.search(r"dutch[_ ](?:tilt|angle)|\bdutch_angle\b", low))
     noir = bool(re.search(r"neon noire|neon noir|noire aesthetic|noir aesthetic", low))
     volum = bool(re.search(r"volumetric lighting|soft volumetric", low))
@@ -260,7 +341,7 @@ def strip_style_clashes(tags: list[str]) -> list[str]:
             continue
         if natural_breasts and _CLASH_BREAST_RE.search(k):
             continue
-        if thick and _THIN_BODY_RE.search(k):
+        if thick and not pair and _THIN_BODY_RE.search(k):
             continue
         if dutch and _COMPETING_ANGLE_RE.search(k):
             continue
@@ -612,12 +693,26 @@ _OPEN_PLACES = {
     "flower_field", "beach", "desert", "forest", "cenote", "floating_island",
     "meadow", "field", "ocean", "lake", "mountain", "park", "street", "rooftop",
 }
+_OPEN_WATER_RE = re.compile(r"^(sea|seaside|shore|rocky_shore|coast|coastal|waves|island)$")
+
+
+def _open_place_left(tags: list[str]) -> bool:
+    """A beach, ocean, or field that survived a public-room strip is already the place."""
+    for t in tags or []:
+        k = norm_tag(t)
+        if k in _OPEN_PLACES or _OPEN_WATER_RE.match(k):
+            return True
+    return False
 _HARD_PUBLIC = {
     "museum", "dungeon", "arcade", "space_station", "studio", "photo_studio",
     "closet", "greenhouse", "forest", "beach", "desert", "flower_field", "cenote",
     "floating_island", "street", "park", "rooftop",
 }
-_BACKDROP = {"simple_background", "white_background", "grey_background"}
+_BACKDROP = {"simple_background", "white_background", "grey_background", "gradient_background"}
+_SEAGULL_WATER = {
+    "beach", "ocean", "sea", "pier", "lake", "pool", "harbor", "harbour",
+    "coast", "shore", "seaside", "dock", "island", "boat", "ship", "port",
+}
 _CROP_SHOTS = {"cowboy_shot", "medium_shot", "upper_body", "portrait", "close-up", "close_up"}
 _LEANS = {"leaning_forward", "leaning_back", "leaning_to_the_side"}
 _FRONT_GIVING = {"fellatio", "deepthroat", "irrumatio", "paizuri", "handjob"}
@@ -658,8 +753,19 @@ _NSFW_SCENE_KEYS = {
     "clothed_sex", "reverse_cowgirl_position", "cowgirl_position", "doggystyle", "sex_from_behind",
     "prone_bone", "bent_over", "missionary", "mating_press", "piledriver", "standing_sex",
     "full_nelson", "spooning", "lap_sex", "facesitting", "carrying_sex", "suspended_congress",
-    "amazon_position", "spitroast",
+    "amazon_position", "spitroast", "group_sex", "orgy", "threesome",
+    "ffm_threesome", "mmf_threesome", "foursome", "gangbang", "double_penetration",
 }
+_COUNT_GIRL_RE = re.compile(r"^(?:1girl|[2-5]girls|6\+girls)$")
+_COUNT_BOY_RE = re.compile(r"^(?:1boy|[2-5]boys|6\+boys)$")
+_MULTI_GIRL_RE = re.compile(r"^(?:[2-5]girls|6\+girls)$")
+_MULTI_BOY_RE = re.compile(r"^(?:[2-5]boys|6\+boys)$")
+_GROUP_META_RE = re.compile(
+    r"^(?:group_sex|orgy|threesome|ffm_threesome|mmf_threesome|foursome|gangbang|[3-5]girls|6\+girls|[3-5]boys|6\+boys)$"
+)
+_GROUP_DROPS_COUPLE_RE = re.compile(
+    r"^(?:[3-5]girls|6\+girls|[3-5]boys|6\+boys|orgy|threesome|ffm_threesome|mmf_threesome|foursome|gangbang)$"
+)
 _CHEST_HANDS = {"hands_on_own_thighs", "hands_on_another's_chest"}
 
 
@@ -667,12 +773,9 @@ def _drop_named(tags: list[str], names: set[str]) -> list[str]:
     return [t for t in tags if norm_tag(t) not in names]
 
 
+@lru_cache(maxsize=16384)  # asked of every tag, again after every rule
 def _place_key(tag: str) -> str:
-    return _place_token(norm_tag(tag))
-
-
-@lru_cache(maxsize=8192)
-def _place_token(k: str) -> str:
+    k = norm_tag(tag)
     best = ""
     for token in _PLACE_TOKENS:
         if (k == token or k.endswith("_" + token)) and len(token) > len(best):
@@ -718,9 +821,73 @@ def settle_clothes_and_place(tags: list[str]) -> list[str]:
     return out
 
 
+def cleanup_cast_framing(tags: list[str]) -> list[str]:
+    """Yuri stays women, yaoi stays men, and a group is not a solo portrait."""
+    out = list(tags or [])
+
+    def k(t: str) -> str:
+        return norm_tag(t)
+
+    girl_count = any(_COUNT_GIRL_RE.match(k(t)) for t in out)
+    boy_count = any(_COUNT_BOY_RE.match(k(t)) for t in out)
+    yuri = any(k(t) == "yuri" for t in out) or (
+        girl_count and not boy_count and any(_MULTI_GIRL_RE.match(k(t)) for t in out)
+    )
+    yaoi = any(k(t) == "yaoi" for t in out) or (
+        boy_count and not girl_count and any(_MULTI_BOY_RE.match(k(t)) for t in out)
+    )
+    if yuri and not boy_count:
+        drop = {
+            "penis", "erect_penis", "testicles", "large_penis", "veiny_penis", "huge_penis",
+            "1boy", "faceless_male",
+            "vaginal", "sex", "clothed_sex",
+            "fellatio", "handjob", "paizuri", "irrumatio", "deepthroat", "footjob",
+            "missionary", "cowgirl_position", "reverse_cowgirl_position",
+            "mating_press", "prone_bone", "standing_sex", "full_nelson",
+            "spitroast", "suspended_congress", "piledriver", "amazon_position",
+            "double_penetration", "penis_on_face", "imminent_fellatio",
+            "imminent_penetration", "imminent_vaginal", "imminent_anal",
+            "internal_cumshot", "projectile_cum", "cum", "cum_on_body", "cum_on_breasts",
+            "cum_on_face", "cum_on_hair", "cum_on_ass", "cum_on_stomach",
+            "cum_in_mouth", "cum_in_ass", "cum_in_pussy", "creampie", "facial",
+            "bukkake", "cumshot", "covered_in_cum", "excessive_cum", "cumdrip",
+            "cum_overflow", "precum", "cum_string", "after_ejaculation",
+            "after_fellatio", "after_vaginal",
+            "sumata", "thigh_sex", "thighjob", "intercrural",
+            "sex_from_behind", "stealth_sex", "reverse_upright_straddle",
+        }
+        out = [t for t in out if k(t) not in drop]
+        left = {k(t) for t in out}
+        # Anal between women needs the toy. A hand act does not.
+        if left & {"anal", "doggystyle"} and "strap-on" not in left:
+            out.append("strap-on")
+    if yaoi and not girl_count:
+        drop = {
+            "pussy", "spread_pussy", "clitoris", "1girl", "faceless_female",
+            "vaginal", "paizuri", "cunnilingus", "female_ejaculation",
+        }
+        out = [t for t in out if k(t) not in drop]
+    if not any(_GROUP_META_RE.match(k(t)) for t in out):
+        return out
+    out = [
+        t
+        for t in out
+        if k(t) not in {"solo", "solo_focus", "faceless_male", "faceless_female", "portrait", "close-up", "close_up", "hetero"}
+    ]
+    if girl_count and boy_count:
+        out = [t for t in out if k(t) not in {"female_focus", "male_focus"}]
+    if any(_GROUP_DROPS_COUPLE_RE.match(k(t)) for t in out):
+        out = [t for t in out if k(t) != "couple"]
+    if any(re.match(r"^(?:2girls|[3-5]girls|6\+girls)$", k(t)) for t in out):
+        out = [t for t in out if k(t) != "1girl"]
+    if any(re.match(r"^(?:2boys|[3-5]boys|6\+boys)$", k(t)) for t in out):
+        out = [t for t in out if k(t) != "1boy"]
+    return out
+
+
 def apply_nsfw_act_contract(tags: list[str]) -> list[str]:
     """Last writer for an NSFW scene: one framing, one angle, one clothing state."""
-    out = settle_clothes_and_place(tags)
+    out = cleanup_cast_framing(settle_clothes_and_place(tags))
 
     def has(name: str) -> bool:
         return any(norm_tag(t) == name for t in out)
@@ -828,6 +995,10 @@ def apply_nsfw_act_contract(tags: list[str]) -> list[str]:
         lock_shot({"full_body"}, {"straight-on", "pov"}, "full_body", "straight-on")
         drop_named({"from_behind", "from_below", "from_side", "from_above"})
         return out
+    if keys & {"group_sex", "orgy", "threesome", "ffm_threesome", "mmf_threesome", "foursome", "gangbang"}:
+        lock_shot({"full_body", "cowboy_shot"}, {"straight-on", "from_side"}, "full_body", "straight-on")
+        drop_named({"portrait", "close-up", "close_up"})
+        return out
     return out
 
 
@@ -876,8 +1047,17 @@ def commit_scene(tags: list[str]) -> list[str]:
         out = _drop_named(out, {"against_wall"})
     if place and place not in _OFFICE_OK:
         out = _drop_named(out, _OFFICE_PROPS)
-    if place and place not in {"studio", "photo_studio", "recording_studio"}:
+    grounded = bool(place) or any(norm_tag(t) == "on_bed" for t in out)
+    if grounded and place not in {"studio", "photo_studio", "recording_studio"}:
         out = _drop_named(out, _BACKDROP)
+    ks = set(keys())
+    if "seagull" in ks:
+        wet = place in _SEAGULL_WATER or any(
+            re.search(r"beach|ocean|\bsea\b|pier|coast|shore|harbor|dock|island", norm_tag(t))
+            for t in out
+        )
+        if not wet:
+            out = _drop_named(out, {"seagull"})
     ks = set(keys())
     if "against_wall" in ks and "on_back" in ks:
         out = _drop_named(out, {"against_wall"})
@@ -1012,7 +1192,11 @@ def stage_the_shot(tags: list[str]) -> list[str]:
             and not _PUBLIC_PROP_RE.match(norm_tag(t))
             and not _ROOM_LEFTOVER_RE.match(norm_tag(t))
         ]
-        if not any(_PRIVATE_ROOM_RE.match(norm_tag(t)) for t in out) and not _has_place_token(out):
+        if (
+            not any(_PRIVATE_ROOM_RE.match(norm_tag(t)) for t in out)
+            and not _has_place_token(out)
+            and not _open_place_left(out)
+        ):
             room, bed_ok = _next_private_room()
             out = [t for t in out if norm_tag(t) != "outdoors"]
             out.append("indoors")
@@ -1503,7 +1687,7 @@ _OUTFIT_FAMILIES = [
     ("lingerie", re.compile(r"lingerie|babydoll|negligee|chemise|^teddy$|(?<!sports)_bra$|^bra$")),
     ("east", re.compile(r"yukata|kimono|furisode|\bobi\b|naked_tabard|^tabard$")),
     ("uniform", re.compile(r"serafuku|school_uniform|_uniform$|^maid$|maid_headdress|hakama|shrine_maiden|^miko$")),
-    ("antique", re.compile(r"peplos|(?:^|_)toga$|laurel_crown|loincloth|breast_curtain")),
+    ("antique", re.compile(r"peplos|toga|laurel_crown|loincloth|breast_curtain")),
     ("onesie", re.compile(r"kigurumi|onesie")),
     ("dress", re.compile(r"dress|china_dress|qipao|evening_gown|sundress|ball_gown|(?:^|_)gown$")),
     ("formal", re.compile(r"(?:^|_)suit$|suit_pants|necktie|blazer|dress_shirt|bowtie")),
@@ -2446,6 +2630,8 @@ def apply_scene_contract(tags: list[str], warnings: list[str] | None = None, lab
             k = norm_tag(t)
             if not rx.search(k):
                 return False
+            if _KEEP_MIRRORS and _MIRROR_TAG_RE.match(k):
+                return False
             if current_outfit_scope() == "action" and k in _ACTION_POSE_KEEP:
                 return False
             if keep_role_tag(t):
@@ -2655,9 +2841,12 @@ def enforce_sex_pose(tags: list[str], warnings: list[str] | None = None) -> list
             pos_key = implied[hard[0]]
     if not pos_key and exclusive_in:
         pos_key = exclusive_in[0]
+    # A bed, table, or desk is the place until a real act or toy is named.
+    # revealing_clothes is in the act map and must not turn the bed into missionary.
+    sex_context = any(k in acts or k in toys for k in norms)
     if not pos_key:
         for k in detect:
-            if k in ("on_bed", "on_table", "on_desk") and not hard:
+            if k in ("on_bed", "on_table", "on_desk") and not sex_context:
                 continue
             if k in norms:
                 pos_key = k
@@ -2757,6 +2946,23 @@ def _scene_support_bundles(norms: list[str], pos_key: str) -> list[list[str]] | 
     anal = "anal" in s and not solo_anal
     vaginal = (not anal) and ("vaginal" in s or ("sex" in s and "anal" not in s))
     rear = pos in ("doggystyle", "sex_from_behind", "prone_bone", "bent_over")
+    women_only = (
+        "yuri" in s or any(re.match(r"^(?:[2-5]girls|6\+girls)$", k) for k in s)
+    ) and not any(re.match(r"^(?:1boy|[2-5]boys|6\+boys)$", k) for k in s)
+    # A rear view of two women was the same ass stack every time, and it
+    # pulled a man in. Vary a lighter pose and name the toy when the act is anal.
+    if women_only and solo_anal and "anal" not in s:
+        return [
+            ["from_behind", "all_fours", "looking_back", "blush"],
+            ["from_side", "kneeling", "blush"],
+            ["bent_over", "from_behind", "looking_back"],
+        ]
+    if women_only and rear and (anal or pos in ("doggystyle", "sex_from_behind", "bent_over")):
+        return [
+            ["from_behind", "all_fours", "strap-on", "looking_back"],
+            ["from_side", "kneeling", "strap-on"],
+            ["from_behind", "bent_over", "strap-on"],
+        ]
     if solo_anal and "anal" not in s:
         return [["spread_ass", "top-down_bottom-up", "anus", "ass_focus", "looking_back", "blush"]]
     if "fellatio" in s or "deepthroat" in s or "irrumatio" in s or pos in ("fellatio", "deepthroat", "irrumatio"):
@@ -3138,10 +3344,10 @@ def apply_conflict_matrix(tags: list[str], warnings: list[str] | None = None, la
             drop_re(re.compile(r"^cinematic$"), "cinematic_lighting — dropped bare cinematic")
         else:
             lst = ["cinematic_lighting" if norm_tag(t) == "cinematic" else t for t in lst]
-    drop_re(
-        re.compile(r"^(looking_at_mirror|mirror|mirror_reflection|hand_mirror|bathroom_mirror)$"),
-        "mirrors render poorly — dropped",
-    )
+    if not _KEEP_MIRRORS:
+        drop_re(_MIRROR_TAG_RE, "mirrors render poorly — dropped")
+    if not any(_WATERISH_RE.search(norm_tag(t)) or norm_tag(t) == "water_reflection" for t in lst):
+        drop_re(re.compile(r"^reflection$"), "reflections render poorly — dropped")
     if has_re(re.compile(r"^looking_back$")):
         drop_re(re.compile(r"^straight-on$"), "looking_back — removed straight-on")
         drop_re(re.compile(r"^(from_above|high_angle)$"), "looking_back — removed top-down")
@@ -3366,7 +3572,8 @@ def apply_conflict_matrix(tags: list[str], warnings: list[str] | None = None, la
             )
         ):
             lst.append("standing")
-    if has_re(re.compile(r"^(bob_cut|short_hair|pixie_cut)$")):
+    # One person cannot wear a bob and a ponytail. Two people can.
+    if has_re(re.compile(r"^(bob_cut|short_hair|pixie_cut)$")) and not _more_than_one(lst):
         drop_re(
             re.compile(
                 r"^(hair_bun|double_bun|twintails|ponytail|high_ponytail|side_ponytail|"
@@ -3780,6 +3987,13 @@ def vary_held_character_props(tags: list[str]) -> list[str]:
         not current_costume_role() and any(_HELD_PROP_SWIM_RE.search(k) for k in keys)
     )
     other_hold = any(k.startswith("holding_") and k not in own for k in keys)
+    # The costume weapon stays. A stray umbrella must not take its place.
+    if current_costume_role() and other_hold and not blocked:
+        return [
+            t
+            for t in tags
+            if not (norm_tag(t).startswith("holding_") and norm_tag(t) not in own)
+        ]
     if blocked or other_hold:
         return [
             t
@@ -3824,8 +4038,13 @@ def apply_webapp_flat_rules(tags: list[str], warnings: list[str] | None = None) 
 
     nxt = []
     seen = set()
+    # This pass also collapses exact duplicates. A second person may reuse
+    # long_hair, a breast size, or a build. Reset those keys at each name.
+    allow_repeat = _more_than_one(out)
     for raw in out:
         k = norm_tag(raw)
+        if allow_repeat and _person_edge(raw):
+            seen = {key for key in seen if not _repeatable_identity(key)}
         if k in ANIMAL_BLEED_REWRITE:
             for r in ANIMAL_BLEED_REWRITE[k]:
                 rk = norm_tag(r)
@@ -3947,7 +4166,7 @@ def apply_webapp_flat_rules(tags: list[str], warnings: list[str] | None = None) 
             for t in out
             if not mundane_public.search(norm_tag(t)) and not _ROOM_LEFTOVER_RE.match(norm_tag(t))
         ]
-        if not _has_place_token(out):
+        if not _has_place_token(out) and not _open_place_left(out):
             room, _bed = _next_private_room()
             out = _insert_private(out, room)
     # Towel + outdoor sex is an onsen leftover, not a storm photoshoot
@@ -4027,10 +4246,14 @@ def apply_webapp_flat_rules(tags: list[str], warnings: list[str] | None = None) 
                 return True
             if k in _CLOTHED_ACCESS:
                 return True
-            opened = ("dress_lift" in access or "clothes_lift" in access) and re.search(
-                r"(?:^|_)(?:dress|qipao|gown|china_dress)$", k
+            opened = ("dress_lift" in access or "clothes_lift" in access) and k not in _CLOTHED_ACCESS and re.search(
+                r"(?:^|_)(?:dress|qipao|gown|china_dress|cheongsam)$|_dress$|sundress$", k
             )
-            skirt_open = ("skirt_lift" in access or "clothes_lift" in access) and re.search(r"(?:^|_)skirt$", k)
+            skirt_open = (
+                ("skirt_lift" in access or "clothes_lift" in access)
+                and k not in _CLOTHED_ACCESS
+                and k.endswith("skirt")
+            )
             if opened or skirt_open:
                 return True
             if "paizuri" in access and re.search(r"(?:^|_)dress$|_dress$|qipao|gown", k) and "coat" not in k:
@@ -4073,14 +4296,16 @@ def apply_webapp_flat_rules(tags: list[str], warnings: list[str] | None = None) 
     elif kept_room in ("bedroom", "hotel_room"):
         out = [t for t in out if not re.match(r"^(counter|stove|oven|refrigerator|sink)$", norm_tag(t))]
 
-    hair_len = [t for t in out if norm_tag(t) in HAIR_LENGTH]
-    if len(hair_len) > 1:
-        keep = hair_len[0]
-        out = [t for t in out if t == keep or norm_tag(t) not in HAIR_LENGTH]
-    hair_st = [t for t in out if norm_tag(t) in HAIR_STYLE_EXCL]
-    if len(hair_st) > 1:
-        keep = hair_st[0]
-        out = [t for t in out if t == keep or norm_tag(t) not in HAIR_STYLE_EXCL]
+    # A solo keeps one length and one cut. A pair keeps each person's.
+    if not _more_than_one(out):
+        hair_len = [t for t in out if norm_tag(t) in HAIR_LENGTH]
+        if len(hair_len) > 1:
+            keep = hair_len[0]
+            out = [t for t in out if t == keep or norm_tag(t) not in HAIR_LENGTH]
+        hair_st = [t for t in out if norm_tag(t) in HAIR_STYLE_EXCL]
+        if len(hair_st) > 1:
+            keep = hair_st[0]
+            out = [t for t in out if t == keep or norm_tag(t) not in HAIR_STYLE_EXCL]
 
     holds = [t for t in out if norm_tag(t) == "holding" or norm_tag(t).startswith("holding_")]
     if holds:
@@ -4170,7 +4395,12 @@ def apply_webapp_flat_rules(tags: list[str], warnings: list[str] | None = None) 
             or not re.match(r"^(aiming|holding_weapon|holding_sword|holding_gun|holding_staff)$", norm_tag(t))
         ]
     if re.search(r"\bforest\b|\bwoods\b|\bjungle\b", blob):
-        out = [t for t in out if not re.match(r"^(looking_at_mirror|holding_tray|swimming)$", norm_tag(t))]
+        out = [
+            t
+            for t in out
+            if (_KEEP_MIRRORS and norm_tag(t) == "looking_at_mirror")
+            or not re.match(r"^(looking_at_mirror|holding_tray|swimming)$", norm_tag(t))
+        ]
     if re.search(r"\bstreet\b|cityscape|alley", blob):
         out = [t for t in out if not re.match(r"^(holding_tray|seiza|wariza|swimming|floating|fetal_position)$", norm_tag(t))]
     if re.search(r"\bchurch\b|chapel|cathedral|pews|stained_glass", blob):
@@ -4758,9 +4988,10 @@ def apply_webapp_flat_rules(tags: list[str], warnings: list[str] | None = None) 
             t
             for t in out
             if not re.match(
-                r"^(2girls|multiple_girls|twins|clone|yuri|identical_girls|extra_girls|looking_at_mirror)$",
+                r"^(2girls|multiple_girls|twins|clone|yuri|identical_girls|extra_girls)$",
                 norm_tag(t),
             )
+            and not (norm_tag(t) == "looking_at_mirror" and not _KEEP_MIRRORS)
         ]
 
     # Glass / mirrors render poorly — keep water reflection
@@ -4768,14 +4999,10 @@ def apply_webapp_flat_rules(tags: list[str], warnings: list[str] | None = None) 
         out = [t for t in out if norm_tag(t) != "against_glass"]
         if not any(norm_tag(t) == "against_wall" for t in out):
             out.append("against_wall")
-    out = [
-        t
-        for t in out
-        if not re.match(
-            r"^(looking_at_mirror|mirror|mirror_reflection|hand_mirror|bathroom_mirror)$",
-            norm_tag(t),
-        )
-    ]
+    if not _KEEP_MIRRORS:
+        out = [t for t in out if not _MIRROR_TAG_RE.match(norm_tag(t))]
+    if not any(_WATERISH_RE.search(norm_tag(t)) or norm_tag(t) == "water_reflection" for t in out):
+        out = [t for t in out if norm_tag(t) != "reflection"]
     # lamp / candle props and candlelight — user asked to avoid
     out = [
         t
@@ -4955,6 +5182,9 @@ def apply_webapp_flat_rules(tags: list[str], warnings: list[str] | None = None) 
             or (norm_tag(t) == "shirt" and any(k.endswith("_shirt") for k in specs))
         )
     ]
+    # Armour worn over a dress is one outfit, not two
+    if "armor" in specs and "dress" in {norm_tag(t) for t in out}:
+        out = uniq(["armored_dress" if norm_tag(t) == "dress" else t for t in out if norm_tag(t) != "armor"])
 
     out = _partner_scene_hygiene(out)
     out = apply_partner_clothes(out, warnings)
@@ -5256,7 +5486,8 @@ def _scene_hygiene(tags: list[str]) -> list[str]:
         out = [
             t
             for t in out
-            if not re.match(
+            if (_KEEP_MIRRORS and _MIRROR_TAG_RE.match(norm_tag(t)))
+            or not re.match(
                 r"^(wind|golden_hour|sunlight|dappled_sunlight|wariza|seiza|yokozuwari|"
                 r"kneeling|sitting|standing|bathtub|bathroom|mirror|looking_at_mirror|"
                 r"god_rays|light_rays|clouds)$",
@@ -5946,6 +6177,76 @@ def ensure_paizuri_chest(tags: list[str]) -> list[str]:
     return out
 
 
+def _headcount(tags: list[str]) -> int:
+    """How many people the count tags name. 2girls + 2boys is four."""
+    girls = boys = 0
+    for t in tags or []:
+        k = norm_tag(t)
+        if k == "6+girls":
+            girls = 6
+        elif k == "6+boys":
+            boys = 6
+        else:
+            m = re.match(r"^([1-5])(girls?|boys?)$", k)
+            if not m:
+                continue
+            n = int(m.group(1))
+            if m.group(2).startswith("girl"):
+                girls = n
+            else:
+                boys = n
+    return girls + boys
+
+
+def _count_named(tags: list[str]) -> int:
+    """A name with its series counts as one person. Hair and clothes do not."""
+    arr = list(tags or [])
+    n = 0
+    for i, raw in enumerate(arr):
+        text = str(raw or "").strip()
+        k = norm_tag(text)
+        if not k or text.startswith("("):
+            continue
+        if re.search(r"_\([^)]+\)$", text):
+            n += 1
+            continue
+        nxt = str(arr[i + 1]).strip() if i + 1 < len(arr) else ""
+        if (
+            re.match(r"^\([^)]+\)$", nxt)
+            and re.match(r"^[a-z0-9_]+$", k)
+            and not re.search(r"_(hair|eyes|skin|dress|shirt)$", k)
+        ):
+            n += 1
+    return n
+
+
+def _more_than_one(tags: list[str]) -> bool:
+    """Two named people, or a count of two or more. A solo prompt stays one body."""
+    return _headcount(tags) >= 2 or _count_named(tags) >= 2
+
+
+def _cast_bigger_than_a_couple(tags: list[str]) -> bool:
+    """A threesome, an orgy, or any count of three or more is not one faceless partner."""
+    if any(_GROUP_META_RE.match(norm_tag(t)) for t in tags or []):
+        return True
+    return _headcount(tags) >= 3
+
+
+_GROUP_COUPLE_MARKS = {
+    "faceless_male",
+    "faceless_female",
+    "hetero",
+    "female_focus",
+    "male_focus",
+    "solo_focus",
+    "clothed_female_nude_male",
+    "clothed_male_nude_female",
+    "nude_male",
+    "nude_female",
+    "shirtless_male",
+}
+
+
 def apply_partner_clothes(tags: list[str], warnings: list[str] | None = None) -> list[str]:
     """Girl-lead clothes stay on the girl; boy does not inherit blouse/vest/shorts.
 
@@ -5961,6 +6262,8 @@ def apply_partner_clothes(tags: list[str], warnings: list[str] | None = None) ->
     has_boy = bool(re.search(r"\b1boy\b|\b2boys\b", blob))
     if not has_girl or not has_boy:
         return out
+    if _cast_bigger_than_a_couple(out):
+        return [t for t in out if norm_tag(t) not in _GROUP_COUPLE_MARKS]
     out = _strip_partner_break(out)
     blob = " ".join(norm_tag(t) for t in out)
     female_lead = bool(re.search(r"\bfemale_focus\b", blob)) or (
@@ -6227,6 +6530,10 @@ def strip_sfw(tags: list[str]) -> list[str]:
         if keep_figure and k in _FIGURE_EXPOSURE_KEEP:
             out.append(t)
             continue
+        # on_bed is the bed, not a sex act. A plain backdrop still has to leave.
+        if k == "on_bed":
+            out.append(t)
+            continue
         if k in wall:
             continue
         if rx is not None and rx.search(k):
@@ -6271,11 +6578,19 @@ def has_underage(tags: list[str]) -> bool:
 
 
 def _pubic_hair_for(blob: str) -> str:
-    if re.search(r"black_hair|dark_hair|dark_skin|brunette|auburn", blob):
-        return "black_pubic_hair"
-    if re.search(r"blonde_hair|yellow_hair|platinum|silver_hair|white_hair|light_brown_hair", blob):
+    """One hair color can name the bush. White is not blonde, and two colors stay plain."""
+    blonde = bool(re.search(r"blonde_hair|yellow_hair|platinum", blob))
+    light = bool(re.search(r"white_hair|silver_hair|grey_hair|gray_hair", blob))
+    dark = bool(re.search(r"black_hair|dark_hair|dark_skin|brunette|auburn", blob))
+    brown = bool(re.search(r"brown_hair|light_brown|chestnut|red_hair|ginger", blob))
+    other = bool(re.search(r"purple_hair|pink_hair|blue_hair|green_hair|orange_hair|aqua_hair", blob))
+    if sum((blonde, light, dark, brown, other)) != 1:
+        return "pubic_hair"
+    if blonde:
         return "blonde_pubic_hair"
-    if re.search(r"brown_hair|light_brown|chestnut|red_hair|ginger", blob):
+    if dark:
+        return "black_pubic_hair"
+    if brown:
         return "brown_pubic_hair"
     return "pubic_hair"
 
@@ -6601,10 +6916,9 @@ def build_negative(
         "spoken_ellipsis",
         "talking",
         "dialogue",
-        "mirror",
-        "looking_at_mirror",
-        "mirror_reflection",
     ]
+    if not _KEEP_MIRRORS:
+        neg += ["mirror", "looking_at_mirror", "mirror_reflection"]
     return ", ".join(uniq(neg))
 
 
@@ -6705,8 +7019,9 @@ def apply_parity_extras(tags: list[str]) -> list[str]:
     if drop_sp:
         out = [t for t in out if norm_tag(t) not in drop_sp]
 
-    # "(large breasts:1.8)" already names the size. Drop the character's small_breasts.
-    if any(
+    # One person: a weighted size replaces her plain size. Two people each keep theirs.
+    pair = _more_than_one(out)
+    if not pair and any(
         re.search(r"\b(?:tiny|small|medium|large|huge|gigantic|big)\s+breasts\b|\bflat\s+chest\b", str(t), re.I)
         for t in out
     ):
@@ -6715,9 +7030,10 @@ def apply_parity_extras(tags: list[str]) -> list[str]:
             for t in out
             if "(" in str(t) or not _BREAST_SIZE_RE.match(norm_tag(t))
         ]
-    out = _keep_first(out, lambda k: bool(_HAIR_COLOR_RE.match(k)))
-    out = _keep_first(out, lambda k: bool(_BREAST_SIZE_RE.match(k)))
-    out = _keep_first(out, lambda k: k in _BODY_TYPE)
+    if not pair:
+        out = _keep_first(out, lambda k: bool(_HAIR_COLOR_RE.match(k)))
+        out = _keep_first(out, lambda k: bool(_BREAST_SIZE_RE.match(k)))
+        out = _keep_first(out, lambda k: k in _BODY_TYPE)
     out = _keep_first(out, lambda k: k in _MOUTH_FAMILY)
 
     keys = [norm_tag(t) for t in out]

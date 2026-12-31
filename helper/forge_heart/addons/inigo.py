@@ -12,7 +12,8 @@ from . import Base
 from .pack import ages
 
 PACK = Path(__file__).with_name("pack") / "sd-webui-inigo-prompt-studio"
-LABELS = {"Subject": "subject", "Mode": "mode", "Character": "character", "Clothes": "outfit_scope", "Scenario": "scenario", "Always include": "always_include"}
+LABELS = {"Subject": "subject", "Mode": "mode", "Character": "character", "Clothes": "outfit_scope", "Scenario": "scenario", "Always include": "always_include",
+          "Second character": "partner", "Also in the scene": "cast"}
 REFUSED = JSONResponse({"problem": "refused"}, status_code=422)
 
 

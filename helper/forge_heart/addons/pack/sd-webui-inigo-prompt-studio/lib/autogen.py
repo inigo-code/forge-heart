@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from . import ages, together
 from .extras import (
     HARD_ACTS,
     TEASE_ACTS,
@@ -16,6 +17,7 @@ from .extras import (
     apply_outfit_scope,
     apply_profile_and_sticky,
     apply_solo_bias,
+    apply_tone_exposure,
     enrich_rear_anal,
     pick_action_shot,
     pick_directed_shot,
@@ -43,7 +45,6 @@ from .roles import (
 from .polish import enrich_atmosphere
 from .polish import perfect_image as run_perfect_image
 from .vignettes import PLACE_KEYS, pick_vignette, place_id as vignette_place_id, strip_forbid
-from . import ages, everyday, look
 from .engine import (
     DEFAULT_FRAMING_POOL,
     FRAMING_CROPS_FEET,
@@ -54,6 +55,8 @@ from .engine import (
     character_palette_colors,
     cohere,
     current_outfit_scope,
+    set_keep_mirrors,
+    text_asks_mirror,
     fashion_ids_for_setting,
     filter_gender_wardrobe,
     filter_outfit_tags,
@@ -179,6 +182,247 @@ def _find_char(subject: str, label: str) -> dict[str, Any] | None:
     return None
 
 
+# Auto-cast never picks someone whose usual depiction is a child.
+_CAST_SKIP = {
+    "original",
+    "original_male",
+    "anya_(spy_x_family)",
+    "kamado_nezuko",
+    "hinata_hyuuga",
+    "midoriya_izuku",
+    "gon_freecss",
+    "itadori_yuuji",
+    "fushiguro_megumi",
+    "kamado_tanjirou",
+    "eren_yeager",
+    "bakugou_katsuki",
+    "killua_zoldyck",
+    "todoroki_shouto",
+    "denji_(chainsaw_man)",
+    "ash_ketchum",
+    "red_(pokemon)",
+    "luffy_monkey_d",
+    "naruto_uzumaki",
+}
+_KEEP_MARK_RE = re.compile(
+    r"hime_cut|horns|wings|eyepatch|earrings|ahoge|glasses|scar|halo|fang|freckles|mole|tattoo|"
+    r"tail|animal_ears|hair_over_one_eye|hair_ornament|oni|pointy_ears|pointed_ears|heterochromia|"
+    r"prosthesis|mechanical|third_eye|stitches|facial_hair|beard|mustache|eyebags|slit_pupils|"
+    r"headband|goggles|sunglasses|hair_bun|spiky_hair|flat_top|bob_cut|twintails|drill_hair|hair_tubes|forehead"
+)
+_SIG_WARDROBE_RE = re.compile(
+    r"suit|necktie|bowtie|shirt|blouse|dress|skirt|pants|jeans|jacket|coat|sweater|hoodie|"
+    r"bikini|swimsuit|yukata|kimono|lingerie|wool|cotton|silk|satin|knit|serafuku|hakama|maid|"
+    r"uniform|vest|plugsuit|cape|cloak|armor|apron|robe|shorts|pleated|glove|boot|hat|leotard|bodysuit"
+)
+
+
+def _people(gender: str) -> list[dict[str, Any]]:
+    return [c for c in (load_characters().get(gender) or []) if (c.get("id") or "") not in _CAST_SKIP]
+
+
+def _gender_of(person: dict[str, Any]) -> str:
+    pid = person.get("id") or ""
+    for c in load_characters().get("male") or []:
+        if c.get("id") == pid:
+            return "male"
+    return "female"
+
+
+def _find_named(label: str, prefer: str | None = None) -> dict[str, Any] | None:
+    """Match a real name or id. (random) and (none) are not names."""
+    text = (label or "").strip()
+    if not text or text in ("(none)", "(random)", "none"):
+        return None
+    order = ("male", "female") if prefer == "male" else ("female", "male")
+    for gender in order:
+        for c in load_characters().get(gender) or []:
+            if c.get("label") == text or c.get("id") == text:
+                return c
+    return None
+
+
+def _pick_one(gender: str, used: set[str], grown: bool = False) -> dict[str, Any] | None:
+    """Someone at random. For a revealing scene (grown) only a clear adult (lib/ages.py)."""
+    pool = [c for c in _people(gender) if (c.get("id") or "") not in used and (not grown or ages.adult(c.get("label"), gender))]
+    return random.choice(pool) if pool else None
+
+
+def _as_labels(value) -> list[str]:
+    if value is None:
+        return []
+    raw = [value] if isinstance(value, str) else list(value) if isinstance(value, (list, tuple)) else []
+    out = []
+    for item in raw:
+        text = str(item or "").strip()
+        if text and text not in ("(none)", "(random)", "none"):
+            out.append(text)
+    return out
+
+
+def _count_word(kind: str, n: int) -> str:
+    if n <= 0:
+        return ""
+    if n == 1:
+        return "1boy" if kind == "boy" else "1girl"
+    if n >= 6:
+        return "6+boys" if kind == "boy" else "6+girls"
+    return f"{n}{'boys' if kind == 'boy' else 'girls'}"
+
+
+def _lean_signature(char: dict[str, Any]) -> list[str]:
+    """Identity marks only. Hair, eyes, skin, and clothes already have their own fields."""
+    dupes = set()
+    for key in ("hair_color", "hair_length", "hair_style", "eyes", "skin", "body", "breasts"):
+        val = char.get(key) or ""
+        if val:
+            dupes.add(norm_tag(val))
+    kept: list[str] = []
+    for raw in char.get("signature") or []:
+        k = norm_tag(raw)
+        if not k or k in {norm_tag(s) for s in kept}:
+            continue
+        if _SIG_WARDROBE_RE.search(k) and not _KEEP_MARK_RE.search(k):
+            continue
+        if k in dupes and not re.search(r"hime_cut|ahoge|twintails|drill_hair", k):
+            continue
+        kept.append(str(raw))
+    marks = [s for s in kept if _KEEP_MARK_RE.search(norm_tag(s))]
+    rest = [s for s in kept if s not in marks]
+    return (marks + rest)[:4]
+
+
+_FEMALE_SHAPE_RE = re.compile(
+    r"^(flat_chest|small_breasts|medium_breasts|large_breasts|huge_breasts|"
+    r"gigantic_breasts|bursting_breasts|wide_hips|narrow_waist|thick_thighs|"
+    r"huge_ass|belly|pregnant)$"
+)
+_PROPORTION_RE = re.compile(
+    r"^(flat_chest|small_breasts|medium_breasts|large_breasts|huge_breasts|"
+    r"gigantic_breasts|bursting_breasts|petite|slim|skinny|athletic|curvy|plump|"
+    r"muscular|muscular_female|muscular_male|toned_male|bara|stocky|tall|short|"
+    r"thick|hourglass|wide_hips|narrow_waist|thick_thighs|huge_ass|belly|soft_belly|"
+    r"abs|broad_shoulders|toned)$"
+)
+
+
+def _proportions_on(flag) -> bool:
+    """Missing means on. Only an explicit false turns body tags off."""
+    return flag is not False
+
+
+_HAIR_COLOR_TAG = re.compile(
+    r"^(black|white|blonde|brown|red|blue|green|pink|purple|aqua|silver|grey|gray|orange|"
+    r"yellow|turquoise|light_brown|dark_blue|platinum_blonde)_hair$"
+)
+_HAIR_LENGTH_TAG = re.compile(
+    r"^(bald|very_short_hair|short_hair|medium_hair|long_hair|very_long_hair|absurdly_long_hair)$"
+)
+_BREAST_TAG = re.compile(
+    r"^(tiny|small|medium|large|huge|gigantic|bursting|big)_breasts$|^flat_chest$"
+)
+_BUILD_TAG = re.compile(
+    r"^(petite|slim|skinny|athletic|curvy|plump|muscular|toned|tall|hourglass|thick|chubby|"
+    r"wide_hips|narrow_waist|thick_thighs|huge_ass|belly|soft_belly|abs|broad_shoulders)$"
+)
+_HAIR_STYLE_WORDS = {
+    "twintails", "ponytail", "braid", "hair_bun", "double_bun", "side_ponytail",
+    "hime_cut", "ahoge", "drill_hair", "wavy_hair", "straight_hair", "curly_hair", "messy_hair",
+}
+_YURI_MALE_ACTS = {
+    "vaginal", "sex", "clothed_sex", "fellatio", "paizuri", "handjob",
+    "irrumatio", "deepthroat", "footjob",
+    "double_penetration", "penis_on_face", "imminent_fellatio",
+    "imminent_penetration", "imminent_vaginal", "imminent_anal",
+    "sumata", "thigh_sex", "thighjob", "intercrural", "sex_from_behind",
+    "stealth_sex", "reverse_upright_straddle",
+}
+_YURI_MALE_POS = {
+    "missionary", "cowgirl_position", "reverse_cowgirl_position",
+    "mating_press", "prone_bone", "standing_sex", "full_nelson",
+    "spitroast", "suspended_congress", "piledriver", "amazon_position",
+    "sex_from_behind",
+}
+_YURI_SAFE_ACTS = ["cunnilingus", "tribadism", "fingering"]
+_YURI_SAFE_POS = ["scissoring", "69", "on_bed", "facesitting", "sitting"]
+
+
+def _cluster_identity(chunk: list[str]) -> list[str]:
+    """Name, hair, eyes, skin, mark, then build. Shared scene tags are not in this slice."""
+    buckets: dict[str, list[str]] = {
+        key: []
+        for key in ("id", "series", "color", "length", "style", "eyes", "skin", "mark", "breasts", "build")
+    }
+    for i, raw in enumerate(chunk):
+        text = str(raw)
+        k = norm_tag(text)
+        if i == 0:
+            buckets["id"].append(raw)
+        elif text.strip().startswith("("):
+            buckets["series"].append(raw)
+        elif _HAIR_COLOR_TAG.match(k):
+            buckets["color"].append(raw)
+        elif _HAIR_LENGTH_TAG.match(k):
+            buckets["length"].append(raw)
+        elif k.endswith("_hair") or k in _HAIR_STYLE_WORDS:
+            buckets["style"].append(raw)
+        elif k.endswith("_eyes") or k == "heterochromia":
+            buckets["eyes"].append(raw)
+        elif k.endswith("_skin") or k == "tan":
+            buckets["skin"].append(raw)
+        elif _BREAST_TAG.match(k):
+            buckets["breasts"].append(raw)
+        elif _BUILD_TAG.match(k):
+            buckets["build"].append(raw)
+        else:
+            buckets["mark"].append(raw)
+    out: list[str] = []
+    for key in ("id", "series", "color", "length", "style", "eyes", "skin", "mark", "breasts", "build"):
+        out.extend(buckets[key])
+    return out
+
+
+def _keep_yuri(act: str, pos: str, act_pool: list[str], pos_pool: list[str]) -> tuple[str, str]:
+    """A yuri act stays between the women. Vaginal and missionary pull a man into the frame."""
+    if norm_tag(act) in _YURI_MALE_ACTS:
+        safe_acts = [a for a in act_pool if norm_tag(a) not in _YURI_MALE_ACTS] or list(_YURI_SAFE_ACTS)
+        act = _pick_fresh(safe_acts, _RECENT_ACT) or "cunnilingus"
+    if norm_tag(pos) in _YURI_MALE_POS:
+        safe_pos = [p for p in pos_pool if norm_tag(p) not in _YURI_MALE_POS] or list(_YURI_SAFE_POS)
+        pos = _pick_fresh(safe_pos, _RECENT_POSE) or "scissoring"
+    return act, pos
+
+
+def _append_extra(tags: list[str], person: dict[str, Any], gender: str = "female", body_on: bool = True) -> None:
+    cid = person.get("id") or ""
+    if cid and cid not in tags:
+        tags.append(cid)
+    raw_cr = person.get("copyright") or ""
+    if raw_cr and not _series_already_in_character(cid, raw_cr):
+        cr = _copyright(raw_cr)
+        if cr and cr not in tags:
+            tags.append(cr)
+    # Say the hair and the build even when the other person already used the word.
+    for key in ("hair_color", "hair_length", "hair_style", "eyes", "skin"):
+        val = person.get(key) or ""
+        if val:
+            tags.append(val)
+    sigs = _lean_signature(person)
+    if sigs and sigs[0] not in tags:
+        tags.append(sigs[0])
+    if not body_on:
+        return
+    male = gender == "male"
+    breasts = person.get("breasts") or ""
+    if breasts and not male:
+        tags.append(breasts)
+    for piece in expand_body_tags(person.get("body") or ""):
+        if male and _FEMALE_SHAPE_RE.match(norm_tag(piece)):
+            continue
+        if piece:
+            tags.append(piece)
+
+
 def _pick(seq, empty_ok=False):
     seq = [x for x in seq if x or empty_ok]
     if not seq:
@@ -236,6 +480,7 @@ _RECENT_SCOPE_PLACES: dict[str, list[str]] = {}
 _RECENT_PLACE_N = 24
 _RECENT_POSE: list[str] = []
 _RECENT_ACT: list[str] = []
+_RECENT_CHAR_ACT: list[str] = []
 _RECENT_FRAME: list[str] = []
 _RECENT_ANGLE: list[str] = []
 _RECENT_LIGHT: list[str] = []
@@ -339,7 +584,7 @@ def _pick_fresh(pool: list[str], recent: list[str]) -> str:
     return _pick(pool)
 
 
-def _pool_settings(mode: str = "sfw") -> list[tuple[str, list[str]]]:
+def _pool_settings() -> list[tuple[str, list[str]]]:
     pools = load_pools()
     lights_fallback = ["soft_lighting"]
     extra = list(pools.get("lighting") or [])[:8] or lights_fallback
@@ -348,8 +593,7 @@ def _pool_settings(mode: str = "sfw") -> list[tuple[str, list[str]]]:
         lights = SETTINGS.get(g.get("id") or "", (None, extra))[1] or extra
         for loc in g.get("locations") or []:
             tags = loc.get("tags") or ""
-            # The newer places have everyday stories only, so an NSFW roll keeps to the older ones.
-            if tags and not (mode == "nsfw" and loc.get("everyday")):
+            if tags:
                 out.append((tags, list(lights)))
     return out
 
@@ -494,16 +738,14 @@ def _place_matches_kind(tags: str, kind: str) -> bool:
     return True
 
 
-def _resolve_setting(setting_key: str, outfit_scope: str = "any", story_genre: str = "", mode: str = "sfw") -> tuple[str, list[str]]:
+def _resolve_setting(setting_key: str, outfit_scope: str = "any", story_genre: str = "") -> tuple[str, list[str]]:
     _ensure_place_memory()
     pools = load_pools()
     lights_fallback = ["soft_lighting"]
     scope = (outfit_scope or "").strip().lower()
     genre = (story_genre or "").strip().lower()
     prefer = ""
-    # An everyday genre goes where it has a story. NSFW rolls keep the old place kinds.
-    by_story = mode != "nsfw" and everyday.ready()
-    if (genre == "cozy" and not by_story) or scope == "leisure":
+    if genre == "cozy" or scope == "leisure":
         prefer = "home"
     elif scope == "lingerie":
         prefer = "lingerie"
@@ -529,9 +771,7 @@ def _resolve_setting(setting_key: str, outfit_scope: str = "any", story_genre: s
         tags = _scrub_place(tags)
         _remember_place(tags, mem_key)
         return tags, lights
-    pool = _pool_settings(mode)
-    if by_story:
-        pool = [item for item in pool if everyday.place_has_genre(item[0], genre)] or pool
+    pool = _pool_settings()
     if not pool:
         tags, lights = SETTINGS[_pick(list(SETTINGS.keys()))]
         tags = _scrub_place(tags)
@@ -618,15 +858,9 @@ def _resolve_outfit(subject: str, mode: str, outfit_label: str, sk_tags: str, ch
     return _pick(outfits)
 
 
-# Whole outfits the garment list doesn't know. Everyday scenes only, so a captain's robe gets no shorts.
-_WHOLE_OUTFIT = re.compile(r"(?:^|_)(?:shihakusho|haori|tunic|gi|blazer|costume|combat_outfit|(?:chinese|japanese)_clothes)$")
-
-
 def _ensure_place_outfit(tags: list[str], subject: str, mode: str, place: str, framing: str, story) -> list[str]:
     """Place filters may strip every garment and leave only hood/bare_shoulders."""
     if any(is_real_garment(t) for t in tags):
-        return tags
-    if mode != "nsfw" and any(_WHOLE_OUTFIT.search(norm_tag(t)) for t in tags):
         return tags
     scope = current_outfit_scope()
     if scope == "nude":
@@ -814,14 +1048,14 @@ def _apply_role_nsfw_partner(tags: list[str], subject: str, costume_role: str) -
 # prompt gets wide hips and a narrow waist.
 _BODY_PACKAGES = {
     "petite": ("petite", []),
-    "slim": ("slim", []),
+    "slim": ("slim", ["narrow_waist"]),
     "skinny": ("skinny", []),
     "athletic": ("athletic", ["narrow_waist"]),
-    "curvy": ("curvy", ["wide_hips", "narrow_waist"]),
-    "hourglass": ("", ["wide_hips", "narrow_waist"]),
-    "thick": ("thick", ["thick_thighs", "wide_hips"]),
+    "curvy": ("curvy", ["wide_hips", "narrow_waist", "thick_thighs"]),
+    "hourglass": ("", ["wide_hips", "narrow_waist", "thick_thighs"]),
+    "thick": ("thick", ["thick_thighs", "wide_hips", "huge_ass"]),
     "fit_thick": ("athletic", ["thick_thighs", "wide_hips", "narrow_waist"]),
-    "plump": ("plump", ["thick_thighs", "wide_hips"]),
+    "plump": ("plump", ["thick_thighs", "wide_hips", "huge_ass", "belly"]),
     "muscular": ("muscular", ["abs"]),
     "muscular_female": ("muscular_female", ["abs"]),
     "muscular_male": ("muscular_male", ["abs", "broad_shoulders"]),
@@ -901,6 +1135,40 @@ def _strip_nsfw_when_include_off(tags: list[str]) -> list[str]:
     return [t for t in tags if not _NSFW_INCLUDE_OFF_RE.search(norm_tag(t))]
 
 
+_GROUP_SCENE = {"group_sex", "orgy", "threesome"}
+_COMPANION_ACTS = {
+    "mixed": ["fellatio", "paizuri", "handjob", "cunnilingus"],
+    "yuri": ["cunnilingus", "tribadism", "fingering"],
+    "yaoi": ["fellatio", "handjob", "anal"],
+}
+
+
+def _ensure_group_companion(tags: list[str], girls: int, boys: int) -> list[str]:
+    """One extra act for a group, plus people looking at each other."""
+    keys = {norm_tag(t) for t in tags}
+    if not (keys & _GROUP_SCENE):
+        return tags
+    if girls and boys:
+        pool = _COMPANION_ACTS["mixed"]
+    elif boys:
+        pool = _COMPANION_ACTS["yaoi"]
+    else:
+        pool = _COMPANION_ACTS["yuri"]
+    already = [a for a in pool if norm_tag(a) in keys]
+    missing = [a for a in pool if norm_tag(a) not in keys]
+    if len(already) < 2 and missing:
+        recent = {norm_tag(a) for a in _RECENT_ACT[-16:]}
+        fresh = [a for a in missing if norm_tag(a) not in recent]
+        pick = _pick(fresh or missing)
+        if pick:
+            tags.append(pick)
+            _remember_slot(_RECENT_ACT, pick, _RECENT_SLOT_N)
+            keys.add(norm_tag(pick))
+    if "looking_at_another" not in keys:
+        tags.append("looking_at_another")
+    return tags
+
+
 def build_prompt(
     *,
     subject: str = "female",
@@ -938,6 +1206,10 @@ def build_prompt(
     costume_role: str = "",
     pin_place: str = "",
     pin_outfit: str = "",
+    partner_label: str = "(none)",
+    cast_labels=None,
+    body_proportions: bool | None = None,
+    together_label: str = "Friends",
 ) -> tuple[str, str]:
     inc = {
         "quality": True,
@@ -959,12 +1231,20 @@ def build_prompt(
     }
     if include:
         inc.update({k: bool(v) for k, v in include.items()})
+    body_on = _proportions_on(body_proportions)
+    pair_identity = False
+    set_keep_mirrors(False)
+    set_keep_mirrors(text_asks_mirror(always_include))
 
     subject = "male" if subject == "male" else "female"
-    story_genre = everyday.genre_id(story_genre)
     nsfw = mode == "nsfw"
     set_outfit_scope(outfit_scope)
     set_costume_role("")
+    named_partner_now = str(partner_label or "(none)") not in ("", "(none)", "none")
+    # A couple is two clear adults, so someone picked at random is one too.
+    couple = together.asked(together_label) == "couple" and not nsfw and (named_partner_now or bool(_as_labels(cast_labels)))
+    if couple and character_label in NONE:
+        character_label = random.choice(sorted(ages.ADULTS[subject]))
     char = _find_char(subject, character_label) if inc["character"] or inc["appearance"] or inc["outfit"] else None
 
     tags: list[str] = []
@@ -1003,8 +1283,105 @@ def build_prompt(
     # The no-sex figure study is only the scope the user (or suggestive) asked for.
     requested_scope = outfit_scope
 
-    if inc["character"]:
+    lead_id = (char or {}).get("id") or ""
+    used_ids = {lead_id} if lead_id else set()
+    extras: list[tuple[dict[str, Any], str]] = []
+
+    def _add_person(person: dict[str, Any] | None) -> None:
+        if not person:
+            return
+        pid = person.get("id") or ""
+        if not pid or pid in used_ids or pid in _CAST_SKIP:
+            return
+        used_ids.add(pid)
+        extras.append((person, _gender_of(person)))
+
+    partner_text = str(partner_label or "(none)")
+    named_partner = partner_text not in ("", "(none)", "(random)", "none")
+    named_cast = _as_labels(cast_labels)
+    # In an everyday scene a random second character is anyone, of either gender.
+    anyone = not nsfw and partner_text == "(random)"
+    if scenario in ("yuri", "yaoi", "partner", "group") or named_partner or named_cast or anyone:
         if scenario == "yuri":
+            want = "female"
+        elif scenario == "yaoi":
+            want = "male"
+        elif scenario == "partner":
+            want = "female" if subject == "male" else "male"
+        else:
+            want = "male" if subject == "male" else "female"
+        def _fits(person: dict[str, Any] | None) -> dict[str, Any] | None:
+            if not person or scenario not in ("yuri", "yaoi"):
+                return person
+            if _gender_of(person) != want:
+                return None
+            return person
+
+        grown = nsfw or couple or scenario == "suggestive" or outfit_scope in ages.BARE
+        if partner_text == "(random)":
+            _add_person(_pick_one(random.choice(("female", "male")) if anyone else want, used_ids, grown))
+        elif named_partner:
+            _add_person(_fits(_find_named(partner_text, prefer=want)))
+        for label in named_cast:
+            _add_person(_fits(_find_named(label)))
+        if nsfw and scenario == "group":
+            while len(extras) < 2:
+                genders = (["male"] if subject == "male" else ["female"]) + [g for _, g in extras]
+                if "female" in genders and "male" not in genders:
+                    nxt = _pick_one("male", used_ids, grown)
+                elif "male" in genders and "female" not in genders:
+                    nxt = _pick_one("female", used_ids, grown)
+                else:
+                    nxt = _pick_one("female", used_ids, grown) or _pick_one("male", used_ids, grown)
+                if not nxt:
+                    break
+                _add_person(nxt)
+
+    cast_girls = (0 if subject == "male" else 1) + sum(1 for _, g in extras if g != "male")
+    cast_boys = (1 if subject == "male" else 0) + sum(1 for _, g in extras if g == "male")
+    cast_total = cast_girls + cast_boys
+    want_sex = nsfw and scenario not in ("", "suggestive", "solo")
+
+    if inc["character"]:
+        if extras or scenario == "group":
+            comp: list[str] = []
+            if cast_girls:
+                comp.append(_count_word("girl", cast_girls))
+            if cast_boys:
+                comp.append(_count_word("boy", cast_boys))
+            if cast_total >= 3 and want_sex:
+                comp.append("group_sex")
+                if cast_total >= 4:
+                    comp.append("orgy")
+                if cast_total == 3 and cast_girls == 2 and cast_boys == 1:
+                    comp += ["threesome", "ffm_threesome"]
+                elif cast_total == 3 and cast_girls == 1 and cast_boys == 2:
+                    comp += ["threesome", "mmf_threesome"]
+                elif cast_total == 3:
+                    comp.append("threesome")
+                elif cast_total == 4:
+                    comp.append("foursome")
+                if cast_boys == 0:
+                    comp.append("yuri")
+                if cast_girls == 0:
+                    comp.append("yaoi")
+                if cast_girls >= 3:
+                    comp.append("multiple_girls")
+                if cast_boys >= 3:
+                    comp.append("multiple_boys")
+            elif cast_total == 2 and want_sex:
+                if cast_girls == 2:
+                    comp += ["yuri", "couple", "female_focus"]
+                elif cast_boys == 2:
+                    comp += ["yaoi", "couple", "male_focus"]
+                else:
+                    comp += ["couple", "hetero", "male_focus" if subject == "male" else "female_focus"]
+            elif cast_girls >= 3:
+                comp.append("multiple_girls")
+            elif cast_boys >= 3:
+                comp.append("multiple_boys")
+            tags += comp
+        elif scenario == "yuri":
             tags += ["2girls", "couple", "yuri"]
         elif scenario == "yaoi":
             tags += ["2boys", "couple", "yaoi"]
@@ -1026,21 +1403,16 @@ def build_prompt(
             if cr:
                 tags.append(cr)
         for feat in char.get("features") or []:
-            if feat:
-                tags.append(feat)
-        sigs = [s for s in (char.get("signature") or []) if s]
-        _WARDROBE = re.compile(
-            r"suit|necktie|bowtie|shirt|blouse|dress|skirt|pants|jeans|jacket|coat|sweater|"
-            r"hoodie|bikini|swimsuit|yukata|kimono|lingerie|wool|cotton|silk|satin|knit|"
-            r"serafuku|hakama|maid|uniform|vest|plugsuit|cape|cloak|armor|apron|robe|shorts|"
-            r"pleated"
-        )
+            if not feat:
+                continue
+            if subject == "male" and _FEMALE_SHAPE_RE.match(norm_tag(feat)):
+                continue
+            if not body_on and _PROPORTION_RE.match(norm_tag(feat)):
+                continue
+            tags.append(feat)
+        sigs = _lean_signature(char)
         if not use_default_outfit or role_on or outfit_scope in ("swimwear", "lingerie", "leisure", "nude"):
-            sigs = [
-                s
-                for s in sigs
-                if keep_role_tag(s) or (not is_costume_signature(s) and not _WARDROBE.search(norm_tag(s)))
-            ]
+            sigs = [s for s in sigs if keep_role_tag(s) or not is_costume_signature(s)]
             # Bare "striped" is a shirt pattern. It paints the replacement outfit.
             # Hair that is actually striped (Mitsuri) keeps the word.
             hair_striped = any(
@@ -1049,18 +1421,26 @@ def build_prompt(
             ) or "two-tone" in norm_tag(char.get("hair_style") or "")
             if not hair_striped:
                 sigs = [s for s in sigs if norm_tag(s) != "striped"]
-        for sig in sigs[:6]:
+        if subject == "male":
+            sigs = [s for s in sigs if not _FEMALE_SHAPE_RE.match(norm_tag(s))]
+        if not body_on:
+            sigs = [s for s in sigs if not _PROPORTION_RE.match(norm_tag(s))]
+        for sig in sigs[:4]:
             if sig and sig not in tags:
                 tags.append(sig)
 
     if char and inc["appearance"]:
         for key in ("body", "breasts", "skin", "hair_color", "hair_length", "hair_style", "eyes"):
             val = char.get(key) or ""
+            if not body_on and key in ("body", "breasts"):
+                continue
             if val and subject == "male" and key == "breasts":
                 continue
             if not val:
                 continue
             pieces = expand_body_tags(val) if key == "body" else [val]
+            if subject == "male":
+                pieces = [p for p in pieces if not _FEMALE_SHAPE_RE.match(norm_tag(p))]
             for piece in pieces:
                 if piece and piece not in tags:
                     tags.append(piece)
@@ -1068,6 +1448,24 @@ def build_prompt(
             chest = char.get("maleChest") or ""
             if chest and chest not in tags:
                 tags.append(chest)
+
+    pair_identity = bool(extras and char and inc.get("character"))
+    if pair_identity:
+        cid = (char or {}).get("id") or ""
+        if cid in tags:
+            at = tags.index(cid)
+            tags[at:] = _cluster_identity(tags[at:])
+        if (
+            subject == "female"
+            and "mature_female" not in {norm_tag(t) for t in tags}
+            and (nsfw or outfit_scope in ("swimwear", "lingerie", "nude"))
+        ):
+            lead_tags = tags[tags.index(cid):] if cid in tags else tags
+            if not any(norm_tag(t) in _THIN_BODY_SKIPS_MATURE for t in lead_tags):
+                tags.append("mature_female")
+    if inc["character"]:
+        for person, gender in extras:
+            _append_extra(tags, person, gender, body_on)
 
     # Illustrious is trained on Danbooru ratings. Pony uses score_*/rating_*.
     _prof = parse_profile(model_profile)
@@ -1082,7 +1480,7 @@ def build_prompt(
             rating_tag = "sensitive"
         else:
             rating_tag = "general"
-        if subject == "female" and "mature_female" not in {norm_tag(t) for t in tags}:
+        if not pair_identity and subject == "female" and "mature_female" not in {norm_tag(t) for t in tags}:
             thin_body = any(norm_tag(t) in _THIN_BODY_SKIPS_MATURE for t in tags)
             if (nsfw or outfit_scope in ("swimwear", "lingerie", "nude")) and not thin_body:
                 tags.append("mature_female")
@@ -1090,11 +1488,11 @@ def build_prompt(
     if pin_place:
         place, lights = pin_place, []
     else:
-        place, lights = _resolve_setting(setting_key, outfit_scope, story_genre, mode)
+        place, lights = _resolve_setting(setting_key, outfit_scope, story_genre)
         if outfit_scope == "lingerie" and not _place_matches_kind(place, "lingerie_place"):
-            place, lights = _resolve_setting("(random)", "lingerie", story_genre, mode)
+            place, lights = _resolve_setting("(random)", "lingerie", story_genre)
         if outfit_scope == "swimwear" and not _place_matches_kind(place, "water"):
-            place, lights = _resolve_setting("(random)", "swimwear", story_genre, mode)
+            place, lights = _resolve_setting("(random)", "swimwear", story_genre)
     contract = infer_scene_contract(place, subject)
     plan = plan_scene(place, subject)
     # Glamour scopes own pose+camera+place. Story vignettes were injecting
@@ -1110,17 +1508,7 @@ def build_prompt(
         and outfit_scope not in ("swimwear", "lingerie", "action", "nude")
         and scenario != "suggestive"
     ):
-        if not nsfw and everyday.ready():
-            story = everyday.pick(
-                place,
-                genre=story_genre,
-                gender=subject,
-                adult=ages.adult((char or {}).get("label") or "", subject),
-                own_clothes=bool(use_default_outfit and char and char.get("default_outfit")),
-            )
-        else:
-            story = pick_vignette(place, mode, scenario, subject, genre=story_genre)
-    told = bool(story and story.get("everyday"))
+        story = pick_vignette(place, mode, scenario, subject, genre=story_genre)
     if story:
         LAST_QA["story"] = story.get("label") or story.get("id") or ""
     else:
@@ -1130,9 +1518,7 @@ def build_prompt(
     extra_lights = lighting_for_setting(place, subject)
     if extra_lights:
         lights = extra_lights
-    if told:
-        lights = [t for t in story["lighting"] if everyday.is_clear(t)] or [everyday.clear_light(place)]
-    elif story and story.get("lighting"):
+    if story and story.get("lighting"):
         story_lights = [t for t in story["lighting"] if t and not re.search(r"lamp|candle", t)]
         if story_lights:
             lights = story_lights
@@ -1319,9 +1705,7 @@ def build_prompt(
     )
     if outfit_scope in ("swimwear", "lingerie"):
         act_pool = [a for a in act_pool if a and not _PROP_ACT_BAN.search(a)]
-    if told and action_label in NONE:
-        action = story["actionSfw"][0]
-    elif story and action_label in NONE:
+    if story and action_label in NONE:
         # Never dump the story sex act into pose Action — that bypasses the NSFW include toggle
         story_acts = [] if nsfw else story.get("actionSfw")
         if outfit_scope in ("swimwear", "lingerie") and story_acts:
@@ -1373,23 +1757,7 @@ def build_prompt(
             gaze = "looking_back"
 
     directed_shot = None
-    if told:
-        # The camera follows the story. A free camera recipe used to replace the
-        # story's pose, so "Lying in the meadow" came out standing.
-        directed_shot = everyday.shot(story, action, place)
-        if pose_label in NONE:
-            pose = directed_shot["pose"]
-        if arms_label in NONE:
-            arms = directed_shot["arms"]
-        if framing_label in NONE:
-            framing = directed_shot["framing"]
-        if angle_label in NONE:
-            angle = directed_shot["angle"]
-        if gaze_label in NONE:
-            gaze = directed_shot["gaze"]
-        if legs_label in NONE:
-            legs = "" if framing_crops_lower(framing) else directed_shot["legs"]
-    elif (
+    if (
         not nsfw
         and outfit_scope not in ("swimwear", "lingerie", "action", "nude")
         and pose_label in NONE
@@ -1416,8 +1784,7 @@ def build_prompt(
     glam_rec = None
     action_rec = None
     figure_rec = None
-    # A story that wears swimwear keeps its own pose and camera.
-    if outfit_scope in ("swimwear", "lingerie") and not told:
+    if outfit_scope in ("swimwear", "lingerie"):
         glam_rec = pick_glamour_recipe(outfit_scope, "nsfw" if nsfw else "sfw", place)
         if pose_label in NONE and _scene_seen(place, glam_rec.get("pose") or "", outfit):
             alt = pick_glamour_recipe(
@@ -1538,14 +1905,8 @@ def build_prompt(
             tags.append(angle)
         if gaze:
             tags.append(gaze)
-    story_prop = light = ""
     if inc["setting"]:
         tags += [t.strip() for t in place.split(",") if t.strip()]
-        if told and story["props"] and random.random() < 0.8:
-            story_prop = _pick(story["props"])
-            tags.append(story_prop)
-        if told and story["time"]:
-            tags.append(story["time"])
     if inc["lighting"]:
         package_rec = glam_rec or action_rec or figure_rec
         if package_rec and package_rec.get("lighting") and lighting_label in NONE:
@@ -1559,7 +1920,7 @@ def build_prompt(
             light = role_scene_pick["light"]
         else:
             light_pool = lights or _pool("lighting", ["soft_lighting"])
-            if outfit_scope in ("swimwear", "lingerie", "leisure") and lighting_label in NONE and not told:
+            if outfit_scope in ("swimwear", "lingerie", "leisure") and lighting_label in NONE:
                 light_pool = [
                     "rim_lighting",
                     "backlighting",
@@ -1589,7 +1950,7 @@ def build_prompt(
         tags = _ensure_place_outfit(tags, subject, mode, place, framing, story)
         tags = recolor_clothes_off_palette(tags, char)
     # CFNM / nude_male in the main list (no BREAK — partner BREAK melts Forge batches)
-    if scenario in ("partner", "yuri", "yaoi"):
+    if scenario in ("partner", "yuri", "yaoi", "group"):
         tags = apply_partner_clothes(tags)
 
     if outfit_scope == "nude":
@@ -1603,17 +1964,6 @@ def build_prompt(
         elif chest and subject != "male" and "nipples" not in have:
             tags.append("nipples")
 
-    mood = ""
-    held = {
-        "place": ", ".join(p for p in (place, story["time"] if told else "") if p) if inc["setting"] else "",
-        "prop": story_prop,
-        "pose": pose if inc["pose"] else "",
-        "arms": arms if inc["pose"] else "",
-        "action": action if inc.get("action", True) else "",
-        "light": light if inc["lighting"] else "",
-        "lit": bool(inc["lighting"]),
-    }
-
     act = ""
     if nsfw and inc["nsfw"]:
         if scenario == "suggestive":
@@ -1624,13 +1974,22 @@ def build_prompt(
             act_pool = _pool("soloActs", NSFW_ACTS)
             pos_pool = _pool("soloPositions", NSFW_POS)
         elif scenario == "yuri":
-            act_pool = [a for a in _pool("partnerActs", NSFW_ACTS) if a not in ("fellatio", "paizuri", "handjob", "irrumatio")]
-            act_pool = act_pool or ["cunnilingus", "tribadism", "kissing", "fingering", "grinding"]
-            pos_pool = _pool("partnerPositions", NSFW_POS)
+            act_pool = [a for a in _pool("partnerActs", NSFW_ACTS) if norm_tag(a) not in _YURI_MALE_ACTS]
+            act_pool = act_pool or list(_YURI_SAFE_ACTS)
+            pos_pool = [p for p in _pool("partnerPositions", NSFW_POS) if norm_tag(p) not in _YURI_MALE_POS]
+            pos_pool = pos_pool or list(_YURI_SAFE_POS)
         elif scenario == "yaoi":
             act_pool = [a for a in _pool("partnerActs", NSFW_ACTS) if a not in ("cunnilingus", "paizuri", "tribadism")]
             act_pool = act_pool or ["fellatio", "anal", "kissing", "handjob"]
             pos_pool = _pool("partnerPositions", NSFW_POS)
+        elif scenario == "group":
+            if cast_boys == 0:
+                act_pool = ["cunnilingus", "tribadism", "kissing", "fingering"]
+            elif cast_girls == 0:
+                act_pool = ["anal", "fellatio", "handjob", "kissing"]
+            else:
+                act_pool = ["vaginal", "anal", "spitroast", "fellatio", "cunnilingus"]
+            pos_pool = ["doggystyle", "missionary", "cowgirl_position", "standing_sex", "on_bed"]
         else:
             act_pool = _pool("partnerActs", NSFW_ACTS)
             pos_pool = _pool("partnerPositions", NSFW_POS)
@@ -1638,7 +1997,7 @@ def build_prompt(
         if story:
             story_nsfw = (
                 story.get("nsfwActPartner")
-                if scenario in ("partner", "yuri", "yaoi")
+                if scenario in ("partner", "yuri", "yaoi", "group")
                 else story.get("nsfwActSolo")
             )
             pre_story_acts = list(act_pool)
@@ -1661,7 +2020,7 @@ def build_prompt(
                         act_pool = overlap
             story_pos = (
                 story.get("nsfwPosPartner")
-                if scenario in ("partner", "yuri", "yaoi")
+                if scenario in ("partner", "yuri", "yaoi", "group")
                 else story.get("nsfwPosSolo")
             )
             pre_story_pos = list(pos_pool)
@@ -1675,13 +2034,14 @@ def build_prompt(
                 if wider_pos:
                     pos_pool = wider_pos
 
-        if subject == "male":
+        # A mixed group keeps a shared act. An all-women or all-men group does not.
+        if subject == "male" and not (scenario == "group" and cast_girls > 0):
             act_pool = [
                 a
                 for a in act_pool
                 if a not in ("female_masturbation", "cunnilingus", "paizuri", "vaginal", "vaginal_object_insertion")
             ]
-        else:
+        elif not (scenario == "group" and cast_boys > 0):
             act_pool = [a for a in act_pool if a != "male_masturbation"]
         outfit_blob = " ".join(norm_tag(t) for t in tags)
         if not re.search(
@@ -1690,7 +2050,7 @@ def build_prompt(
         ):
             act_pool = [a for a in act_pool if a not in ("upskirt", "skirt_lift", "pantyshot")]
 
-        recent_acts = {norm_tag(a) for a in _RECENT_ACT[-8:]}
+        recent_acts = {norm_tag(a) for a in _RECENT_ACT[-16:]}
         if (
             story
             and recent_acts
@@ -1704,7 +2064,7 @@ def build_prompt(
 
             def _fresh_acts(src: list[str]) -> list[str]:
                 picked = [a for a in src if norm_tag(a) not in recent_acts]
-                if subject == "male":
+                if subject == "male" and not (scenario == "group" and cast_girls > 0):
                     picked = [
                         a
                         for a in picked
@@ -1717,7 +2077,7 @@ def build_prompt(
                             "vaginal_object_insertion",
                         )
                     ]
-                else:
+                elif not (scenario == "group" and cast_boys > 0):
                     picked = [a for a in picked if a != "male_masturbation"]
                 if not re.search(
                     r"skirt|_skirt$|dress|_dress$|hakama|kilt|gown|dirndl|peplos|yukata|kimono",
@@ -1749,8 +2109,24 @@ def build_prompt(
             pos = ""
             bias_extra = []
         else:
+            if scenario == "yuri":
+                act_pool = [a for a in act_pool if norm_tag(a) not in _YURI_MALE_ACTS] or list(_YURI_SAFE_ACTS)
+                pos_pool = [p for p in pos_pool if norm_tag(p) not in _YURI_MALE_POS] or list(_YURI_SAFE_POS)
+            cid_key = norm_tag((char or {}).get("id") or "")
+            if cid_key and act_label in NONE and act_pool:
+                banned_acts = {
+                    item.split("|", 1)[1]
+                    for item in _RECENT_CHAR_ACT[-12:]
+                    if item.startswith(cid_key + "|") and "|" in item
+                }
+                if banned_acts:
+                    fresh_for_char = [a for a in act_pool if norm_tag(a) not in banned_acts]
+                    if fresh_for_char:
+                        act_pool = fresh_for_char
             act = _chosen(act_label, act_pool) if act_label not in NONE else _pick_fresh(act_pool, _RECENT_ACT)
             allowed = positions_for_act(act) if act else []
+            if scenario == "yuri" and isinstance(allowed, list) and allowed:
+                allowed = [p for p in allowed if norm_tag(p) not in _YURI_MALE_POS] or list(_YURI_SAFE_POS)
             if (
                 role_on
                 and scenario == "partner"
@@ -1798,6 +2174,8 @@ def build_prompt(
                     pos = pick_compatible_position(act, position_label if position_label not in NONE else "(random)")
                     if position_label in NONE and isinstance(allowed, list):
                         pos = _pick_fresh(allowed, _RECENT_POSE) or pos
+        if scenario == "yuri" and not no_sex:
+            act, pos = _keep_yuri(act, pos, act_pool, pos_pool)
         if act:
             tags.append(act)
         if pos:
@@ -1917,6 +2295,17 @@ def build_prompt(
                 )
             )
             fpool = _pool("fluidsSolo" if scenario == "solo" else "fluidsPartner", _pool("fluidsAll"))
+            if scenario == "yuri" or (scenario == "group" and cast_boys == 0):
+                fpool = [
+                    f
+                    for f in fpool
+                    if not re.search(
+                        r"cum|creampie|facial|bukkake|precum",
+                        f or "",
+                    )
+                ]
+            if scenario == "yaoi" or (scenario == "group" and cast_girls == 0):
+                fpool = [f for f in fpool if not re.search(r"pussy_juice|cum_in_pussy|female_ejaculation", f or "")]
             if not hard_now and fluids_label in NONE:
                 fpool = [f for f in fpool if re.search(r"sweat|saliva|pussy_juice|\bwet\b", f)]
             if act and re.search(r"fellatio|cunnilingus|irrumatio|paizuri|\b69\b", act):
@@ -1935,7 +2324,7 @@ def build_prompt(
             # Never emit a bare toy noun — models park it next to her unused.
             # Pick a use-act instead (riding / holding a vibrator).
             # Partner sex already uses the boy — a toy replaces him or sits unused.
-            partner_sex_now = scenario in ("partner", "yuri", "yaoi") and bool(
+            partner_sex_now = scenario in ("partner", "yuri", "yaoi", "group") and bool(
                 act
                 and re.search(
                     r"vaginal|anal|fellatio|cunnilingus|paizuri|\b69\b|doggystyle|missionary|"
@@ -2097,7 +2486,6 @@ def build_prompt(
                 expr = _chosen(expr_label, expr_pool, chance=0.7 if outfit_scope in ("swimwear", "lingerie", "leisure") else 0.55)
             if expr:
                 tags.append(expr)
-                mood = expr
 
     if inc.get("quality", True):
         have_q = {norm_tag(t) for t in tags}
@@ -2111,6 +2499,9 @@ def build_prompt(
 
     if role_on and scenario == "partner":
         tags = _apply_role_nsfw_partner(tags, subject, costume_role)
+    # A closed coat is weighted before a late nude word. Open or remove it first.
+    if nsfw and scenario != "suggestive" and requested_scope not in ("nude", "action"):
+        tags = apply_tone_exposure(tags, nsfw_bias, subject)
     out = cohere(tags, mode="nsfw" if nsfw else "sfw")
     if nsfw:
         out = strip_unearned_climax_face(out)
@@ -2181,7 +2572,7 @@ def build_prompt(
     char_id = str((char or {}).get("id") or character_label or "")
     qa = {"enabled": False, "score": None, "grade": "", "fixes": []}
     if atmosphere and inc.get("setting", True):
-        out, added = enrich_atmosphere(out, character=char_id, mode="nsfw" if nsfw else "sfw", place="" if nsfw else held["place"])
+        out, added = enrich_atmosphere(out, character=char_id, mode="nsfw" if nsfw else "sfw")
         if added:
             out = cohere(out, mode="nsfw" if nsfw else "sfw")
             out = strip_isolated_footwear(out)
@@ -2241,37 +2632,6 @@ def build_prompt(
         out = strip_unearned_climax_face(out)
     if nsfw and not inc.get("nsfw", True):
         out = _strip_nsfw_when_include_off(out)
-    # The rules above settle combinations nobody planned. When the place, pose, and
-    # action are a story we know, they already fit: keep them together.
-    if not nsfw and requested_scope not in ("nude", "lingerie") and everyday.ready():
-        held["mood"] = mood
-        kept = everyday.hold(out, held)
-        if kept != out:
-            left_out = {norm_tag(t) for t in split_tags(always_exclude or "")}
-            out = [t for t in kept if norm_tag(t) not in left_out]
-    # And a character in their own clothes still looks like themselves.
-    if not nsfw and char and look.ready() and not str(char.get("id") or "").startswith("original"):
-        left_out = {norm_tag(t) for t in split_tags(always_exclude or "")}
-        out = look.hold(
-            out,
-            name=char.get("id") or "",
-            written=char.get("tag") or "",
-            outfit=char.get("default_outfit") or "",
-            signature=char.get("signature") or [],
-            hair_style=char.get("hair_style") or "",
-            male=str(char.get("gender") or subject) == "male",
-            worn=used_default and bool(inc.get("outfit", True)) and requested_scope not in ("nude", "lingerie", "swimwear", "leisure"),
-            cover=not ages.adult(char.get("label") or "", subject),
-            bare=lambda k: bool(ages.BODY.search(k)),
-            left_out=lambda k: k in left_out,
-        )
-    # "recording_studio" makes the picture model draw a camera screen over the picture.
-    # Someone who carries a microphone everywhere (April O'Neil) isn't in a studio because of it.
-    if not nsfw:
-        carried = "microphone" in split_tags(str((char or {}).get("default_outfit") or "")) and "studio" not in map(norm_tag, out)
-        if carried:
-            out = [t for t in out if norm_tag(t) != "recording_studio"]
-        out = ["mixing_console" if norm_tag(t) == "recording_studio" else t for t in out]
     neg = build_negative(
         mode="nsfw" if nsfw else "sfw",
         subject=subject,
@@ -2318,12 +2678,36 @@ def build_prompt(
                     "nipples",
                 }
             ]
+    if want_sex and requested_scope not in ("nude", "action") and scenario != "suggestive":
+        out = _ensure_group_companion(out, cast_girls, cast_boys)
     _remember_slot(_RECENT_POSE, locked_body or pose, _RECENT_SLOT_N)
     _remember_slot(_RECENT_ACT, act, _RECENT_SLOT_N)
+    cid_key = norm_tag((char or {}).get("id") or "")
+    if act and cid_key:
+        _remember_slot(_RECENT_CHAR_ACT, f"{cid_key}|{norm_tag(act)}", 24)
     _remember_slot(_RECENT_FRAME, framing, 8)
     _remember_slot(_RECENT_ANGLE, angle, 8)
     set_outfit_scope("")
     set_costume_role("")
+    set_keep_mirrors(False)
+    if extras and inc["character"] and not nsfw and scenario != "suggestive" and requested_scope not in ("nude", "lingerie", "leisure"):
+        picked = (pose_label, arms_label, legs_label, action_label, framing_label, gaze_label, expr_label, always_include)
+        out = together.write(
+            out,
+            together.asked(together_label),
+            cast_girls,
+            cast_boys,
+            adults=(char is None or ages.adult(char.get("label"), subject)) and all(ages.adult(p.get("label"), g) for p, g in extras),
+            keep=[t for label in picked if label and label not in NONE for t in split_tags(label)],
+        )
+        named = [p for p in [char, *(p for p, _ in extras)] if p and p.get("id")]
+        out = together.looks(
+            out,
+            [{"id": p["id"], "hair": p.get("hair_color"), "eyes": p.get("eyes"), "outfit": p.get("default_outfit")} for p in named],
+            clothes=use_default_outfit and not role_on and bool(inc.get("outfit", True)),
+            keep=split_tags(always_include),
+        )
+        neg = together.keep_out(neg, out, cast_girls, cast_boys, keep=split_tags(always_exclude))
     out = [_escape_danbooru_qualifiers(t) for t in out]
     return ", ".join(out), neg
 
@@ -2390,9 +2774,21 @@ def outfit_choices(subject: str = "female", mode: str = "sfw") -> list[str]:
     return [x for x in labels if x]
 
 
+def cast_character_choices() -> list[str]:
+    labels = ["(none)", "(random)"]
+    seen = set(labels)
+    for subject in ("female", "male"):
+        for c in load_characters().get(subject) or []:
+            label = c.get("label") or c.get("id") or ""
+            if label and label not in seen:
+                seen.add(label)
+                labels.append(label)
+    return labels
+
+
 def scenario_choices() -> list[str]:
     base = _pool("scenarios") or ["solo", "partner", "suggestive"]
-    for extra in ("yuri", "yaoi"):
+    for extra in ("yuri", "yaoi", "group"):
         if extra not in base:
             base.append(extra)
     return ["(random)"] + base
@@ -2401,7 +2797,20 @@ def scenario_choices() -> list[str]:
 def act_choices(scenario: str = "(random)") -> list[str]:
     if scenario == "solo":
         return ["(random)", "(none)"] + _pool("soloActs", NSFW_ACTS)
-    if scenario == "partner":
+    if scenario == "group":
+        return ["(random)", "(none)"] + [
+            "vaginal",
+            "anal",
+            "spitroast",
+            "fellatio",
+            "cunnilingus",
+            "tribadism",
+            "handjob",
+            "kissing",
+            "double_penetration",
+            "gangbang",
+        ]
+    if scenario in ("partner", "yuri", "yaoi"):
         return ["(random)", "(none)"] + _pool("partnerActs", NSFW_ACTS)
     if scenario == "suggestive":
         return ["(none)"]
@@ -2411,7 +2820,15 @@ def act_choices(scenario: str = "(random)") -> list[str]:
 def position_choices(scenario: str = "(random)") -> list[str]:
     if scenario == "solo":
         return ["(random)", "(none)"] + _pool("soloPositions", NSFW_POS)
-    if scenario == "partner":
+    if scenario == "group":
+        return ["(random)", "(none)"] + [
+            "doggystyle",
+            "missionary",
+            "cowgirl_position",
+            "standing_sex",
+            "on_bed",
+        ]
+    if scenario in ("partner", "yuri", "yaoi"):
         return ["(random)", "(none)"] + _pool("partnerPositions", NSFW_POS)
     if scenario == "suggestive":
         return ["(none)"]
@@ -2421,7 +2838,7 @@ def position_choices(scenario: str = "(random)") -> list[str]:
 def fluids_choices(scenario: str = "(random)") -> list[str]:
     if scenario == "solo":
         return ["(random)", "(none)"] + _pool("fluidsSolo")
-    if scenario == "partner":
+    if scenario in ("partner", "yuri", "yaoi", "group"):
         return ["(random)", "(none)"] + _pool("fluidsPartner")
     return ["(random)", "(none)"] + _pool("fluidsAll")
 
@@ -2443,7 +2860,7 @@ def outfit_scope_choices() -> list[str]:
 
 
 def story_genre_choices() -> list[str]:
-    return everyday.genre_choices()
+    return ["any", "cozy"]
 
 
 def nsfw_bias_choices() -> list[str]:

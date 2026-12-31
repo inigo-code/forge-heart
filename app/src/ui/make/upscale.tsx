@@ -2,6 +2,7 @@ import { Image } from 'expo-image';
 import { ScrollView, View, useWindowDimensions } from 'react-native';
 
 import { getPicture } from '@/lib/getPicture';
+import { useGone } from '@/lib/latest';
 import { make, schemas } from '@/lib/make';
 import type { Upscale } from '@/lib/make';
 import type { Choice } from '@/lib/types';
@@ -12,7 +13,7 @@ import { Button, Row, Seg, SwitchRow, T } from '@/ui/parts';
 import { GUTTER, useC } from '@/ui/theme';
 import { openDesktop } from '@/lib/desktop';
 
-import { Choose, Remove } from './image';
+import { Choose, Remove, sayGone } from './image';
 
 /** The desktop's Extras: enlarge one picture or many. */
 export function UpscalePage() {
@@ -23,6 +24,7 @@ export function UpscalePage() {
   const set = (next: Partial<Upscale>) => make.set((m) => ({ upscale: { ...m.upscale, ...next } }));
   const choices = names.map((n): Choice => [n, n]);
   const one = u.pictures[0];
+  useGone(sayGone);
   const pick = () => getPicture({ many: true, onPick: (pictures) => set({ pictures }) });
   const w = one ? (u.toSize ? u.width : Math.round(one.width * u.by)) : 0, h = one ? (u.toSize ? u.height : Math.round(one.height * u.by)) : 0;
   const first = u.first || names.find((n) => /ultrasharp|esrgan/i.test(n)) || names.find((n) => n !== 'None') || 'None';
@@ -30,7 +32,7 @@ export function UpscalePage() {
   if (!u.first && first !== 'None') queueMicrotask(() => set({ first }));
   return (
     <>
-      {!one ? <Choose onPress={pick} text="Make a picture larger and sharper." /> : (
+      {!one ? <Choose onPress={pick} onPick={(p) => set({ pictures: [p] })} text="Make a picture larger and sharper." /> : (
         <>
           {u.pictures.length > 1 ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 14 }} contentContainerStyle={{ gap: 3 }}>

@@ -1,0 +1,326 @@
+{
+ "friends": [
+  {
+   "tags": [
+    "side-by-side"
+   ],
+   "on": [
+    "stand",
+    "sit",
+    "walk"
+   ],
+   "eyes": "any"
+  },
+  {
+   "tags": [
+    "back-to-back"
+   ],
+   "on": [
+    "stand",
+    "sit"
+   ],
+   "eyes": "viewer"
+  },
+  {
+   "tags": [
+    "talking"
+   ],
+   "on": [
+    "stand",
+    "sit",
+    "walk"
+   ],
+   "eyes": "other"
+  },
+  {
+   "tags": [
+    "laughing"
+   ],
+   "on": [
+    "stand",
+    "sit",
+    "walk"
+   ],
+   "eyes": "other"
+  },
+  {
+   "tags": [
+    "high_five"
+   ],
+   "on": [
+    "stand"
+   ],
+   "hands": true,
+   "eyes": "other"
+  },
+  {
+   "tags": [
+    "arm_around_shoulder"
+   ],
+   "on": [
+    "stand",
+    "sit",
+    "walk"
+   ],
+   "hands": true,
+   "eyes": "viewer"
+  },
+  {
+   "tags": [
+    "fist_bump"
+   ],
+   "on": [
+    "stand",
+    "sit"
+   ],
+   "hands": true,
+   "eyes": "other"
+  },
+  {
+   "tags": [
+    "side-by-side"
+   ],
+   "on": [
+    "water",
+    "lie"
+   ],
+   "eyes": "other"
+  }
+ ],
+ "couple": [
+  {
+   "tags": [
+    "holding_hands"
+   ],
+   "on": [
+    "stand",
+    "sit",
+    "walk",
+    "water",
+    "lie"
+   ],
+   "hands": true,
+   "eyes": "other"
+  },
+  {
+   "tags": [
+    "holding_hands",
+    "interlocked_fingers"
+   ],
+   "on": [
+    "stand",
+    "sit",
+    "walk"
+   ],
+   "hands": true,
+   "eyes": "other"
+  },
+  {
+   "tags": [
+    "hug"
+   ],
+   "on": [
+    "stand",
+    "sit"
+   ],
+   "hands": true,
+   "eyes": "other"
+  },
+  {
+   "tags": [
+    "hug_from_behind"
+   ],
+   "on": [
+    "stand"
+   ],
+   "hands": true,
+   "eyes": "any"
+  },
+  {
+   "tags": [
+    "locked_arms"
+   ],
+   "on": [
+    "stand",
+    "walk"
+   ],
+   "hands": true,
+   "eyes": "any"
+  },
+  {
+   "tags": [
+    "head_on_another's_shoulder"
+   ],
+   "on": [
+    "sit"
+   ],
+   "eyes": "none"
+  },
+  {
+   "tags": [
+    "forehead-to-forehead"
+   ],
+   "on": [
+    "stand",
+    "sit"
+   ],
+   "eyes": "closed"
+  },
+  {
+   "tags": [
+    "kissing_cheek"
+   ],
+   "on": [
+    "stand",
+    "sit"
+   ],
+   "eyes": "closed"
+  },
+  {
+   "tags": [
+    "eye_contact"
+   ],
+   "on": [
+    "stand",
+    "sit",
+    "walk",
+    "water",
+    "lie"
+   ],
+   "eyes": "other"
+  },
+  {
+   "tags": [
+    "dancing",
+    "holding_hands"
+   ],
+   "on": [
+    "stand"
+   ],
+   "hands": true,
+   "eyes": "other"
+  }
+ ],
+ "group": [
+  {
+   "tags": [
+    "side-by-side"
+   ],
+   "on": [
+    "stand",
+    "sit",
+    "walk"
+   ],
+   "eyes": "any"
+  },
+  {
+   "tags": [
+    "talking"
+   ],
+   "on": [
+    "stand",
+    "sit",
+    "walk"
+   ],
+   "eyes": "other"
+  },
+  {
+   "tags": [
+    "laughing"
+   ],
+   "on": [
+    "stand",
+    "sit",
+    "walk"
+   ],
+   "eyes": "other"
+  },
+  {
+   "tags": [
+    "arm_around_shoulder"
+   ],
+   "on": [
+    "stand",
+    "sit",
+    "walk"
+   ],
+   "hands": true,
+   "eyes": "viewer"
+  },
+  {
+   "tags": [
+    "side-by-side"
+   ],
+   "on": [
+    "water",
+    "lie"
+   ],
+   "eyes": "other"
+  }
+ ],
+ "eyes": {
+  "other": [
+   "looking_at_another"
+  ],
+  "viewer": [
+   "looking_at_viewer"
+  ],
+  "any": [
+   "looking_at_another",
+   "looking_at_viewer"
+  ],
+  "closed": [
+   "closed_eyes"
+  ],
+  "none": []
+ },
+ "moods": {
+  "friends": [
+   "smile",
+   "happy",
+   "grin"
+  ],
+  "couple": [
+   "smile",
+   "light_smile",
+   "happy",
+   "blush"
+  ]
+ },
+ "partner": "^(solo|solo_focus|female_focus|male_focus|faceless_male|faceless_female|hetero|yuri|yaoi|couple|clothed_female_nude_male|clothed_male_nude_female|shirtless_male|nude_male|nude_female)$",
+ "count": "^(\\d\\+?(girl|boy)s?|multiple_(girls|boys))$",
+ "posture": [
+  [
+   "water",
+   "^(swimming|floating|underwater|wading|diving)$"
+  ],
+  [
+   "lie",
+   "^(lying|on_back|on_side|on_stomach|sleeping|reclining)$|^lying_"
+  ],
+  [
+   "sit",
+   "^(sitting|seiza|wariza|indian_style|yokozuwari|kneeling|on_one_knee|squatting|crouching|edge_of_bed)$|^sitting_"
+  ],
+  [
+   "walk",
+   "^(walking|running|jogging|hiking)$"
+  ]
+ ],
+ "hands": "^(arms?_(up|behind_back|behind_head|at_sides|under_breasts)|arms_crossed|outstretched_arms?|hands?_(up|clasped|in_pockets?)|hands?_on_.+|hand_in_own_hair|clenched_hands?|reaching|waving|salute|thumbs_up|heart_hands|covering_(mouth|face)|adjusting_(hair|clothes)|pointing|come_hither|peace_sign|v|finger_to_mouth|holding_own_arm|open_hands?|a-pose|w_arms|flexing|stretching|holding_(?!hands).+)$",
+ "gaze": "^(looking_.+|eye_contact|sideways_glance|glaring|closed_eyes)$",
+ "seductive": "^(seductive|seductive_smile|smug|doyagao|come_hither|bedroom_eyes|naughty_face)$",
+ "mood": "^(smile|light_smile|grin|happy|laughing|blush|serene|shy|embarrassed)$",
+ "tight": "^(portrait|close-up|extreme_close_up|face_focus)$",
+ "alone": "^(solo|\\d\\+?(girl|boy)s?|multiple_(girls|boys)|extra_girls|crowd|group|couple|yuri|yaoi|hetero|male|male_focus|female_focus)$",
+ "herClothes": "^(skirt|blouse|large_breasts)$",
+ "grown": [
+  "child",
+  "loli",
+  "shota",
+  "aged_down",
+  "chibi"
+ ],
+ "colour": "^((light|dark)_)?(black|white|blonde|brown|red|blue|green|pink|purple|aqua|silver|grey|gray|orange|yellow|turquoise|golden|amber|violet)_(hair|eyes)$",
+ "wear": "^(?!.*(bikini|swim|body|bunny|cat|plug|micro|sheer|latex|skin))(.+_)?(dress|uniform|suit|gi|kimono|jacket|coat|shirt|sweater|robes?|armor|cloak|vest|hoodie|haori|hakama|tunic|pants|jeans|skirt|blouse|t-shirt)$"
+}

@@ -309,6 +309,18 @@ function controlArgs(d: Draft) {
 
 const SKIP = new Set(['prompt', 'negative_prompt', 'styles', 'override_settings', 'scale_by', 'refiner_on']);
 
+/** Girl and boy counts in the prompt. Names are not faces. */
+function facesIn(prompt: string): number {
+  let n = 0;
+  for (const raw of prompt.toLowerCase().split(/[,;\n]+/)) {
+    const tag = raw.trim().replace(/\s+/g, '_');
+    const counted = /^(\d+)(?:girls?|boys?)$/.exec(tag);
+    if (counted) n += Number(counted[1]);
+    else if (tag === '6+girls' || tag === '6+boys') n += 6;
+  }
+  return n;
+}
+
 export function payload(tab: Tab, m = make.get(), s = schemas.get()): Record<string, unknown> {
   const schema = s[tab], d = m[tab], out: Record<string, unknown> = {};
   const value = (n: string) => coreValue(tab, n, m);
@@ -339,7 +351,15 @@ export function payload(tab: Tab, m = make.get(), s = schemas.get()): Record<str
   }
   if (d.ad.on && schema?.adetailer.length) {
     const keys = schema.adetailer.flatMap((f) => (f.key && !f.key.startsWith('ad_main') && f.key !== 'ad_skip_img2img' ? [f] : []));
-    always.adetailer = { args: [true, d.ad.skip, ...d.ad.units.map((u, n) => Object.fromEntries(keys.map((f) => [f.key!, wire(f, unitValue(schema, u, n, f.key!))])))] };
+    const faces = facesIn(String(out.prompt ?? ''));
+    always.adetailer = {
+      args: [true, d.ad.skip, ...d.ad.units.map((u, n) => {
+        const unit = Object.fromEntries(keys.map((f) => [f.key!, wire(f, unitValue(schema, u, n, f.key!))]));
+        // A saved top-1 mask refines only the largest face. Two people each get a pass.
+        if (faces >= 2 && (unit.ad_mask_k === 1 || unit.ad_mask_k === '1')) unit.ad_mask_k = Math.min(faces, 6);
+        return unit;
+      })],
+    };
   }
   if (d.cn.some((u) => u.enabled)) always.controlnet = { args: controlArgs(d) };
   if (Object.keys(always).length) out.alwayson_scripts = always;

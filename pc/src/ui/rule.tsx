@@ -26,6 +26,8 @@ export function Rule({ value, min, max, step: given, set, label }: P) {
   const [w, setW] = useState(0);
   const step = stepOf(min, max, given), held = Math.min(max, Math.max(min, value)), inner = Math.max(1, w - SIDE * 2);
   const { big, at } = marks(min, max, w > 340 ? 6 : w > 260 ? 5 : 4), place = SIDE + (inner * (held - min)) / (max - min || 1);
+  // Where the numbers would touch, every second one is written.
+  const tight = Math.max(...at.map((m) => num(m).length)) * 8 + 8 > (inner * big) / (max - min || 1), told = tight ? at.filter((m) => Math.round(m / big) % 2 === 0) : at;
   useLayoutEffect(() => {
     const o = new ResizeObserver(([e]) => setW(Math.round(e!.contentRect.width)));
     o.observe(box.current!);
@@ -49,7 +51,7 @@ export function Rule({ value, min, max, step: given, set, label }: P) {
       {w ? (
         <svg width={w} height={54}>
           <Engraved w={w} min={min} max={max} big={big} />
-          {at.map((m) => { const x = SIDE + (inner * (m - min)) / (max - min || 1), edge = x < 22 ? 'start' : x > w - 22 ? 'end' : 'middle'; return Math.abs(x - place) < 24 ? null : <text key={m} x={edge === 'start' ? 8 : edge === 'end' ? w - 8 : x} y={39} textAnchor={edge}>{num(m)}</text>; })}
+          {told.map((m) => { const x = SIDE + (inner * (m - min)) / (max - min || 1), edge = x < 22 ? 'start' : x > w - 22 ? 'end' : 'middle'; return Math.abs(x - place) < 24 ? null : <text key={m} x={edge === 'start' ? 8 : edge === 'end' ? w - 8 : x} y={39} textAnchor={edge}>{num(m)}</text>; })}
           <path d="M-1.500 0h3v44l6 10h-15l6-10z" fill="var(--act)" transform={`translate(${place} 0)`} />
         </svg>
       ) : null}

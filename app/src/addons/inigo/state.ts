@@ -14,7 +14,7 @@ const KEYS: Record<string, string> = {
   Lighting: 'lighting', Expression: 'expression', 'Specific outfit': 'outfit', Scenario: 'scenario', 'NSFW act': 'act', 'NSFW position': 'position', Fluids: 'fluids', Toy: 'toy', BDSM: 'bdsm', Nudity: 'nudity',
   'Keep my prompt, add the scene': 'add_in', 'Write the negative box': 'include_neg', 'Parts to write': 'parts', 'Place details': 'atmosphere', 'Polish the shot': 'perfect_image', Clothes: 'outfit_scope',
   'NSFW tone': 'nsfw_bias', Model: 'model_profile', 'Always include': 'always_include', 'Always exclude': 'always_exclude', "Character's own clothes": 'use_default_outfit', 'Story scenes': 'story_scenes',
-  'Story genre': 'story_genre', 'Costume role': 'costume_role',
+  'Story genre': 'story_genre', 'Costume role': 'costume_role', 'Second character': 'partner', 'Also in the scene': 'cast', 'Body proportions': 'body_proportions', Together: 'together',
 };
 export const USE = 'Use Inigo', KEEP = 'Keep this scene';
 

@@ -109,3 +109,15 @@ test('two pictures with one name are still two pictures', async () => {
   assert.equal(new Set(days).size, 400);
   assert.match(days[0]!, /^[a-z0-9]+$/);
 });
+
+test('with two people in the prompt, ADetailer goes over both faces', () => {
+  const next = schema();
+  next.adetailer = [{ ...f('Model', 'face.pt'), key: 'ad_model' }, { ...f('Top', 0), key: 'ad_mask_k' }] as never;
+  schemas.set({ txt2img: next });
+  const top = (prompt: string, k: number) => {
+    setCore('txt2img', { prompt });
+    setDraft('txt2img', () => ({ ad: { on: true, skip: false, units: [{ ad_mask_k: k }] } }) as never);
+    return (always(payload('txt2img')).adetailer!.args[2] as { ad_mask_k: number }).ad_mask_k;
+  };
+  assert.deepEqual([top('1girl, a fox', 1), top('1girl, 1boy, a fox', 1), top('3girls', 1), top('6+girls', 1), top('2girls', 0)], [1, 2, 3, 6, 0]);
+});

@@ -2,16 +2,16 @@ import * as Clipboard from 'expo-clipboard';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { FlatList, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { FlatList, PixelRatio, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { GestureDetector, usePanGesture, usePinchGesture, useSimultaneousGestures, useTapGesture } from 'react-native-gesture-handler';
-import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { readInfo } from '@/lib/infotext';
 import { jobs } from '@/lib/jobs';
 import { removeAll } from '@/lib/folder';
-import { ask, pictureOf } from '@/lib/pc';
+import { ask, pictureOf, sharpOf } from '@/lib/pc';
 import { isFav, stars, viewing } from '@/lib/pictures';
 import type { Seen } from '@/lib/pictures';
 import { ago, plain, say, size, took } from '@/lib/words';
@@ -36,6 +36,7 @@ export default function OnePicture() {
   const [start] = useState(at);
   const list = useRef<FlatList<Seen>>(null);
   const [full, setFull] = useState(false);
+  const [paging, setPaging] = useState(true);
   const now = items[at], liked = stars.useValue((s) => !!now && isFav(now, s));
   const [facts, setFacts] = useState<{ key: string; got: About | null; problem: string }>({ key: '', got: null, problem: '' });
   const key = now?.key;
@@ -82,9 +83,9 @@ export default function OnePicture() {
         </>
       } />}
       <View style={{ height: tall }}>
-        <FlatList ref={list} data={items} horizontal pagingEnabled showsHorizontalScrollIndicator={false} keyExtractor={(i) => i.key} initialScrollIndex={start} getItemLayout={(_, k) => ({ length: width, offset: width * k, index: k })} windowSize={3} initialNumToRender={1} maxToRenderPerBatch={2}
+        <FlatList ref={list} data={items} horizontal pagingEnabled scrollEnabled={paging} showsHorizontalScrollIndicator={false} keyExtractor={(i) => i.key} initialScrollIndex={start} getItemLayout={(_, k) => ({ length: width, offset: width * k, index: k })} windowSize={3} initialNumToRender={1} maxToRenderPerBatch={2}
           onMomentumScrollEnd={(e) => { const k = Math.round(e.nativeEvent.contentOffset.x / width); if (k !== viewing.get().at) viewing.set({ at: Math.min(items.length - 1, Math.max(0, k)) }); }}
-          renderItem={({ item }) => <Zoomable item={item} width={width} height={tall} onTap={() => setFull((f) => !f)} />} />
+          renderItem={({ item }) => <Zoomable item={item} width={width} height={tall} setPaging={setPaging} onTap={() => setFull((f) => !f)} />} />
         {full ? <View style={{ position: 'absolute', left: 8, top: insets.top + 6, borderRadius: 23, backgroundColor: '#0b1117aa' }}><IconButton icon="x" label="Close the full view" color="#fff" onPress={() => setFull(false)} /></View> : null}
       </View>
       {full ? null : (
@@ -100,7 +101,8 @@ export default function OnePicture() {
           {info && !info.prompt && !v.Steps ? <T v="body" color={c.mute} style={{ margin: GUTTER }}>{now.video ? 'Videos open in the app you share them to.' : 'There are no settings saved in this picture.'}</T> : null}
           {info?.prompt ? (
             <>
-              <View style={{ paddingHorizontal: GUTTER, paddingTop: 14 }}><Prompt text={info.prompt} empty="" /></View>
+              <T v="label" style={{ paddingHorizontal: GUTTER, paddingTop: 16 }}>Prompt</T>
+              <View style={{ paddingHorizontal: GUTTER, paddingTop: 8 }}><Prompt text={info.prompt} empty="" /></View>
               {info.negative ? <T v="text" color={c.mute} style={{ paddingHorizontal: GUTTER, paddingTop: 10 }}><T v="text" color={c.mute} style={{ fontFamily: 'Archivo-Semi' }}>Negative </T>{info.negative}</T> : null}
               <View style={{ flexDirection: 'row', paddingHorizontal: GUTTER - 14, paddingTop: 4 }}>
                 <Button quiet icon="copy" label="Copy prompt" onPress={() => copy('Prompt', info.prompt)} style={s.copy} />
@@ -138,39 +140,53 @@ function Fact({ k, v }: { k: string; v?: string }) {
   ) : null;
 }
 
-/** Pinch or double-tap to look closer, tap to fill the screen. */
-function Zoomable({ item, width: W, height: H, onTap }: { item: Seen; width: number; height: number; onTap: () => void }) {
+/** Pinch or double-tap to look closer, tap to fill the screen. It follows the fingers, and a spring brings it back inside the edges. */
+function Zoomable({ item, width: W, height: H, setPaging, onTap }: { item: Seen; width: number; height: number; setPaging: (on: boolean) => void; onTap: () => void }) {
   const [near, setNear] = useState(false);
+  const hold = (on: boolean) => { setNear(on); setPaging(!on); };
   const scale = useSharedValue(1), tx = useSharedValue(0), ty = useSharedValue(0), from = useSharedValue({ s: 1, x: 0, y: 0, fx: 0, fy: 0 });
-  const how = { duration: 200, reduceMotion: ReduceMotion.System };
-  const rest = (s: number, x: number, y: number) => {
+  const spring = { duration: 280, dampingRatio: 1, reduceMotion: ReduceMotion.System };
+  const go = (k: number, x: number, y: number) => {
     'worklet';
-    const k = s < 1.05 ? 1 : Math.min(6, s), mx = ((k - 1) * W) / 2, my = ((k - 1) * H) / 2;
-    scale.set(withTiming(k, how));
-    tx.set(withTiming(Math.min(mx, Math.max(-mx, x)), how));
-    ty.set(withTiming(Math.min(my, Math.max(-my, y)), how));
-    scheduleOnRN(setNear, k > 1);
+    scale.set(withSpring(k, spring));
+    tx.set(withSpring(x, spring));
+    ty.set(withSpring(y, spring));
+    scheduleOnRN(hold, k > 1);
+  };
+  const settle = () => {
+    'worklet';
+    const s = scale.get();
+    const k = s < 1.02 ? 1 : Math.min(8, s);
+    const mx = Math.max(0, ((k - 1) * W) / 2), my = Math.max(0, ((k - 1) * H) / 2);
+    const x = k === 1 ? 0 : Math.min(mx, Math.max(-mx, tx.get()));
+    const y = k === 1 ? 0 : Math.min(my, Math.max(-my, ty.get()));
+    if (k !== s || x !== tx.get() || y !== ty.get()) go(k, x, y);
+    else if (k <= 1) scheduleOnRN(hold, false);
   };
   const pinch = usePinchGesture({
-    onActivate: (e) => { 'worklet'; from.set({ s: scale.get(), x: tx.get(), y: ty.get(), fx: e.focalX - W / 2, fy: e.focalY - H / 2 }); },
+    onActivate: (e) => {
+      'worklet';
+      from.set({ s: scale.get(), x: tx.get(), y: ty.get(), fx: e.focalX - W / 2, fy: e.focalY - H / 2 });
+      scheduleOnRN(hold, true);
+    },
     onUpdate: (e) => { 'worklet'; const f = from.get(), k = Math.max(0.8, Math.min(8, f.s * e.scale)); scale.set(k); tx.set(e.focalX - W / 2 - ((f.fx - f.x) * k) / f.s); ty.set(e.focalY - H / 2 - ((f.fy - f.y) * k) / f.s); },
-    onDeactivate: () => { 'worklet'; rest(scale.get(), tx.get(), ty.get()); },
+    onDeactivate: () => { 'worklet'; settle(); },
   });
   const pan = usePanGesture({
     enabled: near, maxPointers: 1,
-    onActivate: () => { 'worklet'; from.set({ s: scale.get(), x: tx.get(), y: ty.get(), fx: 0, fy: 0 }); },
-    onUpdate: (e) => { 'worklet'; tx.set(from.get().x + e.translationX); ty.set(from.get().y + e.translationY); },
-    onDeactivate: () => { 'worklet'; rest(scale.get(), tx.get(), ty.get()); },
+    onUpdate: (e) => { 'worklet'; tx.set(tx.get() + e.changeX); ty.set(ty.get() + e.changeY); },
+    onDeactivate: () => { 'worklet'; settle(); },
   });
-  const two = useTapGesture({ numberOfTaps: 2, onDeactivate: (e) => { 'worklet'; if (e.canceled) return; if (scale.get() > 1) rest(1, 0, 0); else rest(2.5, (W / 2 - e.x) * 1.5, (H / 2 - e.y) * 1.5); } });
-  const one = useTapGesture({ requireToFail: two, onDeactivate: (e) => { 'worklet'; if (!e.canceled) scheduleOnRN(onTap); } });
+  const two = useTapGesture({ numberOfTaps: 2, onDeactivate: (e) => { 'worklet'; if (e.canceled) return; if (scale.get() > 1.02) go(1, 0, 0); else go(2.5, (W / 2 - e.x) * 1.5, (H / 2 - e.y) * 1.5); } });
+  const one = useTapGesture({ requireToFail: two, onDeactivate: (e) => { 'worklet'; if (!e.canceled && scale.get() <= 1.02) scheduleOnRN(onTap); } });
   const both = useSimultaneousGestures(pinch, pan, two, one);
   const moved = useAnimatedStyle(() => ({ transform: [{ translateX: tx.get() }, { translateY: ty.get() }, { scale: scale.get() }] }));
   return (
     <GestureDetector gesture={both}>
       <View collapsable={false} style={{ width: W, height: H, overflow: 'hidden' }} accessible accessibilityRole="image" accessibilityLabel="The picture. Double-tap to fill the screen." onAccessibilityTap={onTap}>
         <Animated.View style={[{ width: W, height: H }, moved]}>
-          <Image source={pictureOf(item.key, near ? undefined : 1440)} placeholder={pictureOf(item.key, 480)} placeholderContentFit="contain" style={{ flex: 1 }} contentFit="contain" />
+          <Image source={sharpOf(item.key, (item.width && item.height ? Math.min(W, (H * item.width) / item.height) : W) * PixelRatio.get())} placeholder={pictureOf(item.key, 480)} placeholderContentFit="contain" style={{ flex: 1 }} contentFit="contain" />
+          {near ? <Image source={pictureOf(item.key)} style={StyleSheet.absoluteFill} contentFit="contain" /> : null}
         </Animated.View>
       </View>
     </GestureDetector>

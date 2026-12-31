@@ -1,9 +1,9 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ComponentRef, ReactNode, Ref } from 'react';
 import { ActivityIndicator, Dimensions, FlatList, PixelRatio, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { NativeScrollEvent, NativeSyntheticEvent, PressableProps, ScrollViewProps, StyleProp, TextInputProps, TextProps, TextStyle, ViewStyle } from 'react-native';
-import Animated, { FadeIn, FadeOut, useAnimatedStyle, useDerivedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, FadeOut, ReduceMotion, interpolateColor, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { tick } from '@/lib/feel';
@@ -62,30 +62,35 @@ export function IconButton({ icon, label, onPress, color, filled, size = 24, dis
   );
 }
 
+const GLIDE = Easing.out(Easing.cubic);
+const Giving = Animated.createAnimatedComponent(Pressable);
 export function Button({ label, icon, onPress, quiet, busy, disabled, danger, style }: {
   label: string; icon?: IconName; onPress: () => void; quiet?: boolean; busy?: boolean; disabled?: boolean; danger?: boolean; style?: StyleProp<ViewStyle>;
 }) {
   const c = useC();
   const off = disabled || busy;
   const ink = danger ? c.bad : quiet ? c.ink : off ? c.mute : c.on;
+  const [pressed, setPressed] = useState(false), press = useSharedValue(0), give = useAnimatedStyle(() => ({ transform: [{ scale: 1 - press.get() * 0.03 }] }));
+  const to = (n: 0 | 1) => { setPressed(n === 1); press.set(withTiming(n, { duration: n ? 90 : 180, easing: GLIDE, reduceMotion: ReduceMotion.System })); };
   return (
-    <Pressable onPress={onPress} disabled={off} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!off, busy: !!busy }}
-      style={({ pressed }) => [s.button, quiet && { minHeight: 52 }, { backgroundColor: quiet || off ? (pressed ? c.up2 : c.up) : pressed ? c.actPress : c.act }, pressed && { transform: [{ scale: 0.985 }] }, style]}>
+    <Giving onPress={onPress} onPressIn={() => to(1)} onPressOut={() => to(0)} disabled={off} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!off, busy: !!busy }}
+      style={[s.button, quiet && { minHeight: 52 }, { backgroundColor: quiet || off ? (pressed ? c.up2 : c.up) : pressed ? c.actPress : c.act }, style, give]}>
       {busy ? <ActivityIndicator size="small" color={ink} /> : icon ? <Icon name={icon} size={22} color={ink} /> : null}
       <T v={quiet ? 'strong' : 'button'} color={ink} style={{ flexShrink: 1, textAlign: 'center' }} maxFontSizeMultiplier={1.4}>{label}</T>
-    </Pressable>
+    </Giving>
   );
 }
 
 export function Switch({ on, onChange, label, disabled }: { on: boolean; onChange: (on: boolean) => void; label: string; disabled?: boolean }) {
   const c = useC();
-  const at = useDerivedValue(() => withTiming(on ? 1 : 0, { duration: 140 }));
-  const knob = useAnimatedStyle(() => ({ transform: [{ translateX: at.get() * 20 }] }));
+  const at = useDerivedValue(() => withTiming(on ? 1 : 0, { duration: 180, easing: GLIDE }));
+  const knob = useAnimatedStyle(() => ({ transform: [{ translateX: at.get() * 20 }], backgroundColor: interpolateColor(at.get(), [0, 1], [c.rule, c.on]) }));
+  const body = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(at.get(), [0, 1], [c.low, c.act]), borderColor: interpolateColor(at.get(), [0, 1], [c.rule, c.act]) }));
   return (
     <Pressable accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{ checked: on, disabled }} disabled={disabled} hitSlop={{ top: 12, bottom: 12, left: 12, right: 10 }}
       onPress={() => { tick(); onChange(!on); }}
-      style={[s.switch, on ? { backgroundColor: c.act, borderColor: c.act } : { backgroundColor: c.low, borderColor: c.rule }, disabled && { opacity: 0.4 }]}>
-      <Animated.View style={[s.knob, { backgroundColor: on ? c.on : c.rule }, knob]} />
+      style={disabled && { opacity: 0.4 }}>
+      <Animated.View style={[s.switch, body]}><Animated.View style={[s.knob, knob]} /></Animated.View>
     </Pressable>
   );
 }
@@ -93,13 +98,20 @@ export function Switch({ on, onChange, label, disabled }: { on: boolean; onChang
 /** Two to four choices side by side, one always on. */
 export function Seg<V extends string | number>({ items, value, onChange, style }: { items: { value: V; label: string }[]; value: V; onChange: (v: V) => void; style?: StyleProp<ViewStyle> }) {
   const c = useC();
+  // The mark slides to the one you choose. Until the row's width is known, the chosen one is marked by itself.
+  const [w, setW] = useState(0), k = items.findIndex((i) => i.value === value), each = (w - 8) / items.length;
+  const at = useSharedValue(k);
+  useEffect(() => { at.set(withTiming(k, { duration: 220, easing: GLIDE, reduceMotion: ReduceMotion.System })); }, [k, at]);
+  const mark = useAnimatedStyle(() => ({ transform: [{ translateX: at.get() * each }] }));
+  const slides = w > 0 && k >= 0;
   return (
-    <View accessibilityRole="tablist" style={[s.seg, { backgroundColor: c.low }, style]}>
+    <View accessibilityRole="tablist" onLayout={(e) => setW(e.nativeEvent.layout.width)} style={[s.seg, { backgroundColor: c.low }, style]}>
+      {slides ? <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 4, top: 4, bottom: 4, width: each, borderRadius: 9, backgroundColor: c.up2 }, mark]} /> : null}
       {items.map((i) => {
         const on = i.value === value;
         return (
           <Pressable key={i.value} accessibilityRole="tab" accessibilityLabel={i.label} accessibilityState={{ selected: on }} hitSlop={{ top: 4, bottom: 4 }}
-            onPress={() => { if (!on) { tick(); onChange(i.value); } }} style={({ pressed }) => [s.segItem, on && { backgroundColor: c.up2 }, pressed && !on && { opacity: 0.6 }]}>
+            onPress={() => { if (!on) { tick(); onChange(i.value); } }} style={({ pressed }) => [s.segItem, on && !slides && { backgroundColor: c.up2 }, pressed && !on && { opacity: 0.6 }]}>
             <T v="label" color={on ? c.ink : c.mute} numberOfLines={1} maxFontSizeMultiplier={1.25} style={on && { fontFamily: 'Archivo-Semi' }}>{i.label}</T>
           </Pressable>
         );

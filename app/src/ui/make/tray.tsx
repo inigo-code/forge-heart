@@ -4,6 +4,8 @@ import { StyleSheet, View } from 'react-native';
 
 import { tick } from '@/lib/feel';
 import { make, presets, schemas, setCore, useCore } from '@/lib/make';
+import { SHAPES, drawn } from '@/lib/shapes';
+import type { Shape } from '@/lib/shapes';
 import type { Tab, Value } from '@/lib/types';
 import { useTyping } from '@/lib/typing';
 import { num } from '@/lib/words';
@@ -70,7 +72,23 @@ function Guidance({ tab }: { tab: Tab }) {
   );
 }
 
-const XL = [[1024, 1024], [896, 1152], [832, 1216], [768, 1344], [1152, 896], [1216, 832], [1344, 768]], SMALL = [[512, 512], [512, 640], [512, 768], [640, 512], [768, 512]];
+/** The usual shapes, drawn as they are, from the tallest to the widest. */
+function Shapes({ list, width, height, onChange }: { list: Shape[]; width: number; height: number; onChange: (s: Shape) => void }) {
+  const c = useC();
+  return (
+    <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', marginHorizontal: GUTTER - 6, gap: 2 }}>
+      {list.map((x) => {
+        const on = x.width === width && x.height === height;
+        return (
+          <Press key={x.name} onPress={() => { tick(); onChange(x); }} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${x.width} by ${x.height}`} style={{ flex: 1, height: 72, borderRadius: 10, alignItems: 'center', justifyContent: 'space-between', paddingTop: 10, paddingBottom: 8, backgroundColor: on ? c.up2 : 'transparent' }}>
+            <View style={{ flex: 1, justifyContent: 'center' }}><View style={[drawn(x, 25), { borderRadius: 3.5, borderWidth: on ? 0 : 1.75, borderColor: c.rule, backgroundColor: on ? c.act : 'transparent' }]} /></View>
+            <T v="small" color={on ? c.ink : c.mute} numberOfLines={1} maxFontSizeMultiplier={1.15} style={{ fontFamily: 'Archivo-Semi' }}>{x.name}</T>
+          </Press>
+        );
+      })}
+    </View>
+  );
+}
 
 function Size({ tab }: { tab: Tab }) {
   const w = useCore(tab, 'width'), h = useCore(tab, 'height');
@@ -91,9 +109,7 @@ function Size({ tab }: { tab: Tab }) {
         <Numbered first label="Times" info={picture ? `${Math.round((picture.width * times) / 8) * 8} × ${Math.round((picture.height * times) / 8) * 8}` : undefined} value={times} min={0.5} max={4} step={0.05} onChange={by.set} />
       ) : (
         <>
-          <View style={s.chips}>
-            {(old ? SMALL : XL).map(([a, b]) => <Chip key={`${a}${b}`} label={`${a} × ${b}`} on={W === a && H === b} onPress={() => setCore(tab, { width: a!, height: b! })} />)}
-          </View>
+          <Shapes list={old ? SHAPES.small : SHAPES.large} width={W} height={H} onChange={(x) => setCore(tab, { width: x.width, height: x.height })} />
           <Numbered first label="Width" value={W} min={w.field?.min ?? 64} max={w.field?.max ?? 2048} step={w.field?.step} onChange={w.set} />
           <View style={{ position: 'relative' }}>
             <Numbered label="Height" value={H} min={h.field?.min ?? 64} max={h.field?.max ?? 2048} step={h.field?.step} onChange={h.set} />

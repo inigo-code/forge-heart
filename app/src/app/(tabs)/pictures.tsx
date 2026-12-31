@@ -10,7 +10,7 @@ import type { Shot } from '@/lib/types';
 import { many } from '@/lib/words';
 import { Actions, keepAll } from '@/ui/actions';
 import { Folders, folders } from '@/ui/folders';
-import { Gallery } from '@/ui/gallery';
+import { Gallery, wall } from '@/ui/gallery';
 import { Foot, IconButton, Page, Search, T } from '@/ui/parts';
 import { confirm, tell, tellProblem } from '@/ui/say';
 import { GUTTER } from '@/ui/theme';
@@ -19,7 +19,7 @@ import { GUTTER } from '@/ui/theme';
 export default function Pictures() {
   const insets = useSafeAreaInsets(), front = useIsFocused();
   const folder = folders.useValue((f) => f.at);
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(''), more = wall.useValue((x) => x.more);
   const [chosen, setChosen] = useState<Shot[] | null>(null);
   const keys = useMemo(() => chosen?.map((s) => s.key), [chosen]);
   const choosing = !!chosen;
@@ -65,7 +65,10 @@ export default function Pictures() {
         onHold={toggle} onPick={choosing ? toggle : undefined} onDay={day} chosen={keys}
         top={
           <View style={{ paddingTop: insets.top + 12 }}>
-            <T v="title" accessibilityRole="header" style={{ paddingHorizontal: GUTTER, paddingBottom: 14 }}>Pictures</T>
+            <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: GUTTER, paddingRight: 8, paddingBottom: 14 }}>
+              <T v="title" accessibilityRole="header" style={{ flex: 1 }}>Pictures</T>
+              <View style={{ marginVertical: -8 }}><IconButton icon={more < 2 ? 'grid-nine' : 'squares-four'} label={more < 2 ? 'Smaller pictures' : 'Larger pictures'} onPress={() => { tick(); wall.set({ more: (more + 1) % 3 }); }} /></View>
+            </View>
             <Search value={q} onChange={setQ} placeholder="Search your prompts" />
             <Folders value={folder} onChange={(at) => { setChosen(null); folders.set({ at }); }} />
           </View>

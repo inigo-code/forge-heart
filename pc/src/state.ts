@@ -23,9 +23,17 @@ type Ui = {
   full: boolean;
   /** A picture dropped on the window, to read what made it. */
   reading: Source | true | null;
+  /** The box that finds anything is open. */
+  finding: boolean;
+  /** What to look for on the settings page, once. */
+  seek: string;
+  /** The list of keys is open. */
+  keys: boolean;
 };
-export const ui = store<Ui>({ view: 'make', pane: 'settings', own: null, panel: [], picked: null, paint: true, pending: false, full: false, reading: null });
+export const ui = store<Ui>({ view: 'make', pane: 'settings', own: null, panel: [], picked: null, paint: true, pending: false, full: false, reading: null, finding: false, seek: '', keys: false });
 export const open = (name: string, page?: string) => ui.set((u) => ({ panel: page ? [...u.panel, { name, page }] : [{ name }] }));
+/** Where the full view was opened from, told which picture it was left on. */
+export const left = { on: null as ((key: string) => void) | null };
 export const back = () => ui.set((u) => ({ panel: u.panel.slice(0, -1) }));
 
 /** How this window is arranged, kept between visits. */

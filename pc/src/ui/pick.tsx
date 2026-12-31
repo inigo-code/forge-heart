@@ -5,13 +5,15 @@ import { createPortal } from 'react-dom';
 import { remember as keep, used } from '@/lib/choose';
 import type { Choice } from '@/lib/types';
 
+import { useLeave } from './motion';
 import { B, Find, I } from './parts';
 
 type V = Choice[1];
 /** A box that floats beside what opened it, and closes when you click away. */
-export function Pop({ from, onClose, width, tall = 420, children, label }: { from: DOMRect; onClose: () => void; width?: number; tall?: number; children: ReactNode; label: string }) {
-  const w = Math.max(from.width, width ?? 0), below = innerHeight - from.bottom - 14, above = from.top - 14, up = below < Math.min(tall, 260) && above > below;
-  const box = useRef<HTMLDivElement>(null);
+export function Pop({ from, onClose, width, tall = 420, roomy, children, label }: { /** Opens where there's most room, not first of all below. */ roomy?: boolean; from: DOMRect; onClose: () => void; width?: number; tall?: number; children: ReactNode; label: string }) {
+  const w = Math.max(from.width, width ?? 0), below = innerHeight - from.bottom - 14, above = from.top - 14, up = below < (roomy ? tall : Math.min(tall, 260)) && above > below;
+  const box = useRef<HTMLDivElement>(null), left = Math.max(8, Math.min(from.left, innerWidth - w - 8));
+  useLeave(box, 90);
   useEffect(() => {
     const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && onClose();
     const gone = () => onClose();
@@ -21,7 +23,7 @@ export function Pop({ from, onClose, width, tall = 420, children, label }: { fro
     return () => { document.removeEventListener('pointerdown', away, true); window.removeEventListener('blur', gone); window.removeEventListener('resize', gone); };
   }, [onClose]);
   return createPortal(
-    <div ref={box} className="pop" role="dialog" aria-label={label} style={{ width: w, left: Math.max(8, Math.min(from.left, innerWidth - w - 8)), maxHeight: Math.min(tall, up ? above : below), ...(up ? { bottom: innerHeight - from.top + 6 } : { top: from.bottom + 6 }) }}
+    <div ref={box} className="pop" role="dialog" aria-label={label} style={{ width: w, left, /* it grows from what was pressed */ transformOrigin: `${from.left + Math.min(from.width, w) / 2 - left}px ${up ? '100%' : '0'}`, maxHeight: Math.min(tall, up ? above : below), ...(up ? { bottom: innerHeight - from.top + 6 } : { top: from.bottom + 6 }) }}
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>{children}</div>, document.body);
 }
 

@@ -873,7 +873,7 @@ ROLE_PLACE_EXTRA = {
       "throne, candlelight, indoors, carpet",
       "nightclub, neon_lights, indoors, couch",
       "castle, window_light, indoors, stained_glass",
-      "bedroom, warm_lighting, indoors, mirror",
+      "bedroom, warm_lighting, indoors, canopy",
       "dungeon, candlelight, indoors, chains"
     ],
     "stripper": [
@@ -885,8 +885,8 @@ ROLE_PLACE_EXTRA = {
       "stage, confetti, spotlight, indoors",
       "nightclub, bar, neon_lights, indoors",
       "stage, spotlight, indoors, crowd",
-      "nightclub, mirror, spotlight, indoors",
-      "dressing_room, mirror, warm_lighting, indoors"
+      "nightclub, bottle, spotlight, indoors",
+      "dressing_room, clothes, warm_lighting, indoors"
     ],
     "soldier": [
       "ruins, sunlight, outdoors, rubble",
@@ -920,7 +920,7 @@ ROLE_PLACE_EXTRA = {
       "office, night, window_light, indoors, blinds",
       "office, paperwork, daylight, indoors",
       "meeting_room, whiteboard, window_light, indoors",
-      "elevator, mirror, indoors",
+      "elevator, button, indoors",
       "office, couch, warm_lighting, indoors",
       "office, window, sunset, golden_hour, indoors",
       "meeting_room, night, window_light, indoors",
@@ -1075,7 +1075,7 @@ ROLE_PLACE_EXTRA = {
       "concert, stage, spotlight, indoors",
       "recording_studio, window_light, indoors",
       "stage, confetti, spotlight, indoors",
-      "backstage, warm_lighting, indoors, mirror",
+      "backstage, warm_lighting, indoors, costume",
       "street, concert, night, neon_lights, outdoors",
       "stage, spotlight, indoors, crowd",
       "rooftop, sunset, golden_hour, outdoors",

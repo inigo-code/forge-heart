@@ -316,18 +316,108 @@ def _bare_key(tag: str) -> str:
     return _atom_key(t)
 
 
+_OWN_BUILD = re.compile(
+    r"^(?:petite|slim|skinny|athletic|curvy|plump|muscular|toned|tall|hourglass|thick|chubby|"
+    r"wide_hips|narrow_waist|thick_thighs|huge_ass|belly|soft_belly)$"
+)
+_PREFIX_BODY = re.compile(
+    r"^(?:curvy|plump|mature|petite|slim|skinny|chubby|thick|hourglass|athletic|muscular|tall|"
+    r"tiny_breasts|small_breasts|medium_breasts|large_breasts|huge_breasts|gigantic_breasts|"
+    r"big_breasts|flat_chest)$"
+)
+# Clothes, pose, act, camera, place, and fluids end the cast. A short feature
+# word such as staff or elf stays with the person it follows.
+_CAST_END = re.compile(
+    r"(?:^|_)(?:dress|skirt|shirt|blouse|hoodie|sweater|pants|jeans|shorts|gown|camisole|"
+    r"jacket|coat|corset|leotard|bodysuit|uniform|kimono|yukata|apron|vest|bikini|swimsuit|"
+    r"bra|panties|lingerie|tank_top|crop_top|overalls|jumpsuit|turtleneck|cardigan|thighhighs|"
+    r"pantyhose|stockings|gloves|boots|heels|shoes|hat|choker|garter|miniskirt)(?:$|_)|"
+    r"^(?:denim|backless_outfit|t-shirt|nude|completely_nude|partially_nude|topless|bottomless|"
+    r"breasts_out|no_panties|panties_aside|barefoot|cleavage|collarbone)$|"
+    r"^(?:standing|sitting|kneeling|lying|on_back|on_side|on_stomach|all_fours|bent_over|"
+    r"squatting|spread_legs|legs_up|girl_on_top|straddling|from_behind|from_side|from_above|"
+    r"from_below|straight-on|straight_on|pov|cowboy_shot|full_body|upper_body|medium_shot|"
+    r"portrait|close-up|close_up|looking_at_viewer|looking_back|looking_down|looking_up|"
+    r"looking_away|cunnilingus|fingering|tribadism|anilingus|anal_fingering|"
+    r"female_masturbation|masturbation|vaginal|anal|sex|clothed_sex|fellatio|paizuri|"
+    r"handjob|doggystyle|missionary|cowgirl_position|reverse_cowgirl_position|"
+    r"standing_sex|sex_from_behind|prone_bone|blush|smile|open_mouth|parted_lips|"
+    r"ahegao|grin|sweat|saliva|pussy_juice|squirting|strap-on|dildo|vibrator|"
+    r"on_bed|bedroom|hotel_room|beach|forest|ocean|classroom|office|bathroom|"
+    r"living_room|outdoors|indoors|spaceship|cafe|kitchen|street|park|"
+    r"simple_background|white_background|grey_background|gradient_background)$|"
+    r"(?:^|_)background(?:$|_)|(?:^|_)cum(?:$|_)|^precum$",
+    re.I,
+)
+
+
+def _two_people(tags: list[str]) -> bool:
+    """A count of two, or two named people. The series paren is not a person."""
+    girls = boys = named = 0
+    arr = list(tags or [])
+    for i, raw in enumerate(arr):
+        text = str(raw or "").strip().replace("\\", "")
+        k = _bare_key(text)
+        counted = re.fullmatch(r"(\d+)(girls?|boys?)", k)
+        if counted:
+            n = int(counted.group(1))
+            if counted.group(2).startswith("boy"):
+                boys = max(boys, n)
+            else:
+                girls = max(girls, n)
+            continue
+        if k in {"6+girls", "6+boys"}:
+            return True
+        if re.search(r"_\([^)]+\)$", text):
+            named += 1
+            continue
+        nxt = str(arr[i + 1]).strip().replace("\\", "") if i + 1 < len(arr) else ""
+        if (
+            re.fullmatch(r"\([^(),]+\)$", nxt)
+            and not re.search(r":\d", nxt)
+            and re.fullmatch(r"[a-z0-9_]+", k)
+            and not re.search(r"_(?:hair|eyes|skin|dress|shirt)$", k)
+            and not re.search(r"_(?:hair|eyes|skin|dress|shirt)$", nxt[1:-1])
+        ):
+            named += 1
+    return girls + boys >= 2 or named >= 2
+
+
+def _chunk_has_own_body(tags: list[str]) -> bool:
+    for t in tags or []:
+        k = _bare_key(t)
+        if _BREAST_TAG.match(k) or _OWN_BUILD.match(k):
+            return True
+    return False
+
+
+def _scene_body_tag(tag: str) -> bool:
+    k = _bare_key(tag)
+    return bool(_BREAST_TAG.match(k) or _OWN_BUILD.match(k))
+
+
+def _ends_cast(tag: str) -> bool:
+    raw = str(tag or "")
+    if "<lora:" in raw.lower():
+        return True
+    return bool(_CAST_END.search(_bare_key(raw)))
+
+
 def reconcile_chunk_with_user(user: str, chunk: str) -> str:
     """Drop scene tags that fight the user's own words. The user string is not edited.
 
     The scene is coherced on its own, so it never sees "(large breasts:1.8)" or
     "(Dutch tilt:1.6)" in the prefix. Those phrases still have to win.
+    Two people already carry their own sizes, so the prefix size does not erase them.
     """
     user = user or ""
     chunk = (chunk or "").strip().strip(",")
     if not user or not chunk:
         return chunk
     tags = split_keeping_atoms(chunk)
-    if _BREAST_PHRASE.search(user):
+    multi = _two_people(tags)
+    own_body = _chunk_has_own_body(tags)
+    if _BREAST_PHRASE.search(user) and not (multi and own_body):
         tags = [t for t in tags if not _BREAST_TAG.match(_atom_key(t))]
     if _DUTCH.search(user):
         # The prefix already says the camera. A second angle, including a look
@@ -352,17 +442,47 @@ def reconcile_chunk_with_user(user: str, chunk: str) -> str:
     # Anything the prefix already says is not said twice: "wide hips" vs wide_hips,
     # "(curvy)" vs curvy, "(large breasts:1.8)" vs large_breasts.
     said = {_bare_key(a) for a in split_keeping_atoms(user) if "<lora:" not in a.lower()}
-    tags = [t for t in tags if "<lora:" in str(t).lower() or _bare_key(t) not in said]
+
+    def keep(t: str) -> bool:
+        if "<lora:" in str(t).lower():
+            return True
+        # The prefix body words are removed on the way out. Keep each person's size.
+        if multi and _scene_body_tag(t):
+            return True
+        return _bare_key(t) not in said
+
+    tags = [t for t in tags if keep(t)]
     return ", ".join(t for t in tags if str(t).strip())
 
 
 def append_scene(user: str, chunk: str) -> str:
-    """User text first, unchanged. The generated scene follows it."""
+    """One person: the typed prefix stays first, byte for byte.
+
+    Two people: their names and builds go first, then the prefix with its
+    body words taken off, then the rest of the scene. A long style line was
+    filling the first CLIP chunk and the second person was landing in the weak one.
+    """
     user = (user or "").strip().strip(",")
     chunk = (chunk or "").strip().strip(",")
-    if user and chunk:
+    if not user or not chunk:
+        return user or chunk
+    tags = split_keeping_atoms(chunk)
+    if not _two_people(tags):
         return f"{user}, {chunk}"
-    return user or chunk
+    cast: list[str] = []
+    rest: list[str] = []
+    ended = False
+    for t in tags:
+        if not ended and not _ends_cast(t):
+            cast.append(t)
+        else:
+            ended = True
+            rest.append(t)
+    prefix = split_keeping_atoms(user)
+    if _chunk_has_own_body(tags):
+        prefix = [t for t in prefix if "<lora:" in t.lower() or not _PREFIX_BODY.match(_bare_key(t))]
+    parts = [p for p in cast + prefix + rest if str(p).strip()]
+    return ", ".join(parts)
 
 
 def user_part(current: str, last_full: str, last_chunk: str, last_user: str) -> str:

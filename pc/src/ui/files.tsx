@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { ask } from '@/lib/pc';
 import type { Source } from '@/lib/types';
 
+import { soft } from './motion';
 import { tellProblem } from './say';
 
 /** The cookie that came with the page lets pictures in; it opens nothing else. */
@@ -34,5 +35,5 @@ export const drag = (p: { key: string; width?: number; height?: number }) => ({ 
 export function Img({ src, alt = '', className, style, onGone }: { src: string; alt?: string; className?: string; style?: React.CSSProperties; onGone?: () => void }) {
   const [bad, setBad] = useState('');
   useEffect(() => setBad(''), [src]);
-  return bad === src ? null : <img src={src} alt={alt} className={className} style={style} loading="lazy" decoding="async" draggable={false} onError={() => { setBad(src); onGone?.(); }} />;
+  return bad === src ? null : <img key={src} ref={soft} src={src} alt={alt} className={className} style={style} loading="lazy" decoding="async" draggable={false} onError={() => { setBad(src); onGone?.(); }} />;
 }

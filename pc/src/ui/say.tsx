@@ -5,6 +5,7 @@ import { Problem } from '@/lib/pc';
 import { store } from '@/lib/store';
 import { JOB, say as sayPhone } from '@/lib/words';
 
+import { useLeave } from './motion';
 import { B } from './parts';
 
 /** Reasons that need other words on the PC than on the phone. */
@@ -38,7 +39,8 @@ export const say = (e: unknown, net = false): string => (e instanceof Problem ? 
 export const jobProblem = (p?: keyof typeof JOB): [string, string] => (p === 'interrupted' ? ['Interrupted', 'The PC restarted while this one was being made. Try it again when you’re ready.'] : p === 'lost' ? ['Forge stopped partway', 'Start it again, then try once more.'] : p === 'memory' ? ['Out of graphics memory', 'Try a smaller size or fewer pictures at once, or free the memory on the Forge page.'] : p === 'space' ? ['No room left on the drive', 'Make some room on the drive with your pictures, then try again.'] : p === 'missing' ? ['Something it needs is missing', 'A model or an upscaler it names isn’t on this PC. Choose another and try again.'] : p === 'adults-only' ? JOB[p] : p === 'picture' ? ['The picture to work from is gone', 'Choose it again, then try once more.'] : ['Forge couldn’t make this one', 'Change a setting and try again.']);
 
 type Ask = { title: string; text?: ReactNode; yes: string; no?: string; danger?: boolean; onYes: () => void; onNo?: () => void };
-const now = store<{ told: { n: number; text: string; act?: string; on?: () => void } | null; ask: Ask | null }>({ told: null, ask: null });
+type Told = { n: number; text: string; act?: string; on?: () => void };
+const now = store<{ told: Told | null; ask: Ask | null }>({ told: null, ask: null });
 let n = 0;
 export const tell = (text: string, act?: string, on?: () => void) => now.set({ told: { n: ++n, text, act, on } });
 export const tellProblem = (e: unknown) => tell(say(e));
@@ -56,33 +58,40 @@ export function Says() {
   return (
     <>
       <div role="status" aria-live="polite">
-        {told ? (
-          <div className="toast" key={told.n} onPointerEnter={() => hold(told.n)} onPointerLeave={() => hold(0)}>
-            <span>{told.text}</span>
-            {told.act ? <B onClick={() => { told.on?.(); now.set({ told: null }); }}><span className="lit">{told.act}</span></B> : null}
-          </div>
-        ) : null}
+        {told ? <Toast key={told.n} told={told} hold={hold} /> : null}
       </div>
       {ask ? <Dialog title={ask.title} onClose={() => { now.set({ ask: null }); ask.onNo?.(); }}>
         {ask.text ? <p>{ask.text}</p> : <div style={{ height: 18 }} />}
         <div className="q2">
-          <B q onClick={() => { now.set({ ask: null }); ask.onNo?.(); }}>{ask.no ?? 'Cancel'}</B>
-          <B l={!ask.danger} q={ask.danger} danger={ask.danger} autoFocus onClick={() => { now.set({ ask: null }); ask.onYes(); }}>{ask.yes}</B>
+          <B q autoFocus={ask.danger} onClick={() => { now.set({ ask: null }); ask.onNo?.(); }}>{ask.no ?? 'Cancel'}</B>
+          <B l={!ask.danger} q={ask.danger} danger={ask.danger} autoFocus={!ask.danger} onClick={() => { now.set({ ask: null }); ask.onYes(); }}>{ask.yes}</B>
         </div>
       </Dialog> : null}
     </>
   );
 }
 
-export function Dialog({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: number }) {
+function Toast({ told, hold }: { told: Told; hold: (n: number) => void }) {
   const box = useRef<HTMLDivElement>(null);
+  useLeave(box, 140);
+  return (
+    <div className="toast" ref={box} onPointerEnter={() => hold(told.n)} onPointerLeave={() => hold(0)}>
+      <span>{told.text}</span>
+      {told.act ? <B onClick={() => { told.on?.(); now.set({ told: null }); }}><span className="lit">{told.act}</span></B> : null}
+    </div>
+  );
+}
+
+export function Dialog({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: number }) {
+  const box = useRef<HTMLDivElement>(null), veil = useRef<HTMLDivElement>(null);
+  useLeave(veil, 130);
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
     if (!box.current?.contains(document.activeElement)) (box.current?.querySelector<HTMLElement>('input,textarea,button') ?? box.current)?.focus();
     return () => before?.focus?.();
   }, []);
   return (
-    <div className="veil" onPointerDown={(e) => e.target === e.currentTarget && onClose()}
+    <div className="veil" ref={veil} onPointerDown={(e) => e.target === e.currentTarget && onClose()}
       onKeyDown={(e) => {
         e.stopPropagation();
         if (e.key === 'Escape') onClose();

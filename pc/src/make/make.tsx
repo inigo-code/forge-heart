@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { ADDONS } from '@/addons/list';
 import { useCount } from '@/lib/hints';
@@ -6,15 +6,14 @@ import { busy, jobs } from '@/lib/jobs';
 import { added, applyInfo, make, readSchemas, schemas, setCore, setPictures, undoable, useCore } from '@/lib/make';
 import type { ImageMode, Upscale } from '@/lib/make';
 import { forgeOn, link } from '@/lib/pc';
-import { setLora } from '@/lib/prompt';
 import type { Choice, Source, Tab } from '@/lib/types';
-import { useShelf } from '@/lib/library';
 import { many, plain } from '@/lib/words';
 
 import { generate } from '~/acts';
 import { open, ui } from '~/state';
 import { Block, Control, DropDown, Numbered } from '~/ui/fields';
-import { Img, addPictures, sourceUrl } from '~/ui/files';
+import { Img, addPictures, cardUrl, sourceUrl } from '~/ui/files';
+import { OUT, calm } from '~/ui/motion';
 import { B, I, IB, Line, Miss, Seg, Spin, Wait } from '~/ui/parts';
 import { Pick, Pop } from '~/ui/pick';
 import { Dialog, tell } from '~/ui/say';
@@ -23,6 +22,8 @@ import { Starter } from '~/ui/starter';
 import { Editor } from './editor';
 import { Extensions, OpenPanel, useModelName } from './panels';
 import { Recent } from './recent';
+import { Latest } from './latest';
+import { PickLora, Used } from './loras';
 import { Stage, Strip } from './stage';
 import { Counts, Values } from './values';
 
@@ -33,7 +34,15 @@ export const MODES: [string, ImageMode][] = [['Redraw', 'img2img'], ['Sketch', '
 export function MakeView() {
   const shown = jobs.useValue((x) => x.list.some((y) => y.images.length > 0)); // a picture on the right leaves no room there for the way to start Forge
   const page = make.useValue((m) => m.page), known = schemas.useValue((s) => !!s.txt2img), problem = schemas.useValue((s) => !!s.problem), on = link.useValue(forgeOn);
-  const panel = ui.useValue((u) => u.panel.length > 0);
+  const deep = ui.useValue((u) => u.panel.length), panel = deep > 0;
+  // What you open comes from the right, and what you go back to from the left.
+  const side = useRef<HTMLDivElement>(null), was = useRef({ deep, page });
+  useLayoutEffect(() => {
+    const w = was.current, by = deep - w.deep;
+    was.current = { deep, page };
+    if (!by || w.page !== page || calm()) return;
+    for (const el of side.current?.children ?? []) el.animate({ opacity: [0, 1], transform: [`translateX(${by > 0 ? 14 : -14}px)`, 'none'] }, { duration: 190, easing: OUT });
+  }, [deep, page]);
   return (
     <>
       <div className="ctl">
@@ -44,7 +53,7 @@ export function MakeView() {
                 <Seg label="What to make" items={PAGES} value={page} set={(p) => { make.set({ page: p }); ui.set({ panel: [], ...(p === 'text' ? {} : { paint: true }) }); }} />
                 {page === 'text' ? <><Prompts tab="txt2img" /></> : page === 'image' ? <ImageLeft /> : <UpscaleLeft />}
               </div>
-              <div className="col c2">
+              <div className="col c2" ref={side}>
                 {panel ? <OpenPanel tab={page === 'image' ? 'img2img' : 'txt2img'} /> : page === 'upscale' ? <UpscaleRight /> : (
                   <>
                     <ModelLine />
@@ -64,7 +73,7 @@ export function MakeView() {
 }
 function ModelLine() {
   const m = useModelName();
-  return <button type="button" className="mod" aria-label={`Model: ${plain(m.name) || 'none chosen'}. Change it`} onClick={() => open('model')}><span><b className="cut">{plain(m.name) || 'Choose a model'}</b><small className="cut">{m.text}</small></span><I n="caret-down" f="bold" s={16} /></button>;
+  return <button type="button" className="mod" aria-label={`Model: ${plain(m.name) || 'none chosen'}. Change it`} onClick={() => open('model')}><span className="pic"><I n="cube" />{m.pic ? <Img src={cardUrl('checkpoints', m.pic, 160)} /> : null}</span><span><b className="cut">{plain(m.name) || 'Choose a model'}</b><small className="cut">{m.text}</small></span><I n="caret-down" f="bold" s={16} /></button>;
 }
 
 function Foot() {
@@ -95,11 +104,10 @@ function Foot() {
 function Prompts({ tab, short }: { tab: Tab; short?: boolean }) {
   const { value } = useCore(tab, 'prompt'), text = String(value ?? ''), negative = String(useCore(tab, 'negative_prompt').value ?? ''), more = added.useValue((a) => a[tab]);
   const styles = (useCore(tab, 'styles').value as string[] | null) ?? [], names = schemas.useValue((s) => s[tab]?.lists.styles) ?? [];
-  const n = useCount(tab, [text, more].filter(Boolean).join(', ')), loras = useShelf('loras'), [big, setBig] = useState(false), [past, setPast] = useState(false);
-  const add = (name: string) => { const l = loras?.find((x) => x.name === name); setCore(tab, { prompt: setLora(text, name, l?.weight || 0.8, l?.words) }); };
+  const n = useCount(tab, [text, more].filter(Boolean).join(', ')), [big, setBig] = useState(false), [past, setPast] = useState(false);
   const tools = (
     <div className="tl">
-      <Tool icon="cube" label="Add a LoRA" choices={(loras ?? []).map((l) => [plain(l.name), l.name])} remember="lora" set={(v) => add(String(v))} none="Your LoRAs appear here once Forge has started." />
+      <PickLora tab={tab} onNone={() => tell('Your LoRAs appear here once Forge has started.')} />
       <Tool icon="swatches" label="Styles" lit={styles.length > 0} many value={styles} choices={names.map((s) => [s.name, s.name])} set={(v) => setCore(tab, { styles: v as string[] })} none="There are no saved styles yet. Make one on Forge’s whole page." />
       <IB icon="clipboard-text" label="Paste a prompt or a picture’s settings" onClick={() => void navigator.clipboard.readText().then((t) => { if (!t.trim()) return tell('There’s nothing copied yet. Copy a prompt or a picture’s settings first.'); const undo = undoable(tab); applyInfo(t, tab); tell('Pasted', 'Undo', undo); }).catch(() => tell('Windows didn’t let it read what’s copied. Click in the prompt and press Ctrl V.'))} />
       <IB icon="clock-counter-clockwise" label="Recent prompts" onClick={() => setPast(true)} />
@@ -113,6 +121,7 @@ function Prompts({ tab, short }: { tab: Tab; short?: boolean }) {
         <Editor tab={tab} name="prompt" label="Prompt" placeholder="Say what to make" />
         {styles.length ? <small className="lit cut" style={{ padding: '2px 16px' }}>{styles.join(', ')}</small> : null}
         {ADDONS.map((a) => (a.InPrompt ? <a.InPrompt key={a.script} tab={tab} /> : null))}
+        <Used tab={tab} />
         {tools}
       </div>
       {ADDONS.map((a) => (a.Under ? <a.Under key={a.script} tab={tab} /> : null))}
@@ -188,7 +197,7 @@ const setUp = (next: Partial<Upscale>) => make.set((m) => ({ upscale: { ...m.ups
 const sizeUp = (u: Upscale, p: Source) => (u.toSize ? `${u.width} × ${u.height}` : `${Math.round(p.width * u.by)} × ${Math.round(p.height * u.by)}`);
 function UpscaleLeft() {
   const u = make.useValue((m) => m.upscale), one = u.pictures[0], n = u.pictures.length;
-  if (!one) return <div className="grow" style={{ display: 'grid', placeItems: 'center' }}><Miss title="Make a picture larger and sharper" text="Drop pictures on this window, or choose them here."><B q icon="image" onClick={() => addPictures((pictures) => { setUp({ pictures }); ui.set({ picked: null, paint: true }); })}>Choose pictures</B></Miss></div>;
+  if (!one) return <div className="grow" style={{ display: 'grid', placeItems: 'center' }}><Miss title="Make a picture larger and sharper" text="Drop pictures on this window, or choose them here."><B q icon="image" onClick={() => addPictures((pictures) => { setUp({ pictures }); ui.set({ picked: null, paint: true }); })}>Choose pictures</B><Latest onPick={(p) => { setUp({ pictures: [p] }); ui.set({ picked: null, paint: true }); }} /></Miss></div>;
   return <div style={{ marginTop: 14 }}><Several pictures={u.pictures} set={(pictures) => setUp({ pictures })} /><small style={{ marginTop: 14 }}>{n > 1 ? `${many(n, 'picture')}. The first goes from ${one.width} × ${one.height} to ${sizeUp(u, one)}.` : `From ${one.width} × ${one.height} to ${sizeUp(u, one)}.`} You can also drop more on this window.</small></div>;
 }
 function UpscaleRight() {

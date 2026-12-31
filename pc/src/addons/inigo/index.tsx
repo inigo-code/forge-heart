@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { KEEP, SCRIPT, USE, keep, reuse, scenes, sending, setScene, takeOver, usePrompter, write } from '@/addons/inigo/state';
 import type { Prompter } from '@/addons/inigo/state';
-import { LOCKS, NSFW, list, pretty } from '@/addons/inigo/words';
+import { LOCKS, NSFW, hasCompany, list, pretty } from '@/addons/inigo/words';
 import { readInfo } from '@/lib/infotext';
 import { jobs } from '@/lib/jobs';
 import { added, coreValue } from '@/lib/make';
@@ -26,11 +26,13 @@ function One({ p, label, locks, cell }: { p: Prompter; label: string; locks?: bo
   const f = p.fields[label];
   if (!f || f.hidden) return null;
   const v = p.value(label), lit = !!locks && v !== f.value;
-  const pick = <Pick cell={cell} label={bare(label)} remember={`inigo:${label}`} custom={f.custom} choices={list(f)} value={v as Choice[1]} shown={pretty(v)} lit={lit} icon={lit ? 'lock' : undefined} set={(x) => p.set({ [label]: x })} />;
+  const pick = f.multi
+    ? <Pick cell={cell} many label={bare(label)} remember={`inigo:${label}`} custom={f.custom} choices={list(f)} value={Array.isArray(v) ? (v as (string | number)[]) : []} shown={pretty(v)} lit={lit} icon={lit ? 'lock' : undefined} set={(x) => p.set({ [label]: x })} />
+    : <Pick cell={cell} label={bare(label)} remember={`inigo:${label}`} custom={f.custom} choices={list(f)} value={v as Choice[1]} shown={pretty(v)} lit={lit} icon={lit ? 'lock' : undefined} set={(x) => p.set({ [label]: x })} />;
   return cell ? pick : <div><label className="lab">{bare(label)}</label>{pick}</div>;
 }
 function Pair({ p, labels, locks, first }: { p: Prompter; labels: string[]; locks?: boolean; first?: boolean }) {
-  return labels.some((l) => p.fields[l] && !p.fields[l].hidden) ? <div className={`fd tw ${first ? 'z' : ''}`}>{labels.map((l) => <One key={l} p={p} label={l} locks={locks} />)}</div> : null;
+  return labels.some((l) => p.fields[l] && !p.fields[l].hidden) ? <div className={`fd tw ${labels.length > 1 ? '' : 'one'} ${first ? 'z' : ''}`}>{labels.map((l) => <One key={l} p={p} label={l} locks={locks} />)}</div> : null;
 }
 /** New pose and Write scene. Neither starts a picture. */
 function Write({ tab }: { tab: Tab }) {
@@ -70,7 +72,7 @@ function useLine(tab: Tab) {
   return p && { on: p.on, text: p.on ? (pretty(p.value('Character')) === 'Random' && pretty(p.value('Place')) === 'Random' ? 'Random character and place' : `${pretty(p.value('Character'))}, ${pretty(p.value('Place')).toLowerCase()}`) : 'Off, your prompt is used as it is', set: (v: boolean) => p.set({ [USE]: v }) };
 }
 
-const RULES = ['Story scenes', 'Story genre', 'Place details', 'Polish the shot', "Character's own clothes", 'NSFW tone', 'Model'], BOX = ['Keep my prompt, add the scene', 'Write the negative box', 'Parts to write', 'Always include', 'Always exclude'], ALL = [...LOCKS, ...NSFW].flat();
+const RULES = ['Story scenes', 'Story genre', 'Place details', 'Polish the shot', 'Body proportions', "Character's own clothes", 'NSFW tone', 'Model'], BOX = ['Keep my prompt, add the scene', 'Write the negative box', 'Parts to write', 'Always include', 'Always exclude'], ALL = [...LOCKS, ...NSFW].flat();
 const go = (page: string) => () => open(SCRIPT, page);
 function Screen({ tab, page }: { tab: Tab; page?: string }) {
   const p = usePrompter(tab), scene = scenes.useValue((s) => s[tab]);
@@ -83,7 +85,7 @@ function Screen({ tab, page }: { tab: Tab; page?: string }) {
   return (
     <Panel title="Inigo Prompt" right={<Sw on={p.on} label="Inigo Prompt" set={(v) => p.set({ [USE]: v })} />}>
       <div className="tw" style={{ margin: '8px 0 12px' }}>{['Subject', 'Mode'].map((l) => <div key={l}><label className="lab">{l}</label><Chips label={l} items={(p.fields[l]?.choices ?? []).map(([, v]): Choice => [pretty(v), v])} on={(v) => p.value(l) === v} set={(v) => p.set({ [l]: v })} /></div>)}</div>
-      <Pair p={p} labels={['Character', 'Place']} /><Pair p={p} labels={['Clothes', 'Costume role']} />
+      <Pair p={p} labels={['Character', 'Place']} /><Pair p={p} labels={['Second character', 'Also in the scene']} />{hasCompany(p.value) ? <Pair p={p} labels={['Together']} /> : null}<Pair p={p} labels={['Clothes', 'Costume role']} />
       {p.on ? null : <div className="fd"><Write tab={tab} /></div>}
       <Line title="Keep this scene" sub={!scene ? 'Write a scene first, then it can be kept' : p.kept ? 'Pictures use the scene already written' : 'Off, every picture gets a new scene'} on={p.kept && !!scene} set={(v) => (v && !scene ? tell('Write a scene first.') : p.set({ [KEEP]: v }))} />
       <Line title="Lock a detail" sub={locked.length ? `${locked.length} locked, the rest is random` : 'Nothing locked, all of it is random'} go={go('Lock a detail')} />

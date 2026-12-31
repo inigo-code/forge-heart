@@ -219,7 +219,7 @@ def scene_prop_pack(blob: str) -> list[str]:
     return packs
 
 
-def enrich_atmosphere(tags: list[str], *, character: str = "", mode: str = "sfw", place: str = "") -> tuple[list[str], list[str]]:
+def enrich_atmosphere(tags: list[str], *, character: str = "", mode: str = "sfw") -> tuple[list[str], list[str]]:
     """Add lean place-matched props/lights. Returns (tags, added)."""
     out = list(tags or [])
     blob = " ".join(norm_tag(t) for t in out)
@@ -309,12 +309,7 @@ def enrich_atmosphere(tags: list[str], *, character: str = "", mode: str = "sfw"
             blob,
         )
     )
-    # A shrine maiden's clothes or a series called Castlevania say nothing about where the scene is.
-    # A city seen from a window puts no street signs in the room.
-    here = [norm_tag(t) for t in place.split(",")]
-    if {"indoors", "window"} <= set(here):
-        here = [t for t in here if t != "cityscape"]
-    specific = scene_prop_pack(" ".join(here) if place else blob)
+    specific = scene_prop_pack(blob)
     if specific:
         set_pool = list(specific)
         if outdoor and "wind" not in set_pool:

@@ -2,6 +2,8 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { make, presets, schemas, setCore, useCore } from '@/lib/make';
+import { SHAPES, drawn } from '@/lib/shapes';
+import type { Shape } from '@/lib/shapes';
 import type { Choice, Tab, Value } from '@/lib/types';
 import { num } from '@/lib/words';
 
@@ -47,7 +49,10 @@ function Guidance({ tab }: { tab: Tab }) {
   return <><One tab={tab} name="cfg_scale" />{d.field && !d.field.hidden ? <Numbered first label={d.field.label} value={Number(d.value)} min={d.field.min ?? 1} max={d.field.max ?? 24} step={d.field.step} set={d.set} /> : null}</>;
 }
 
-const XL = ['1024 × 1024', '896 × 1152', '832 × 1216', '768 × 1344', '1152 × 896', '1216 × 832', '1344 × 768'], SMALL = ['512 × 512', '512 × 640', '512 × 768', '640 × 512', '768 × 512'];
+/** The usual shapes, drawn as they are, from the tallest to the widest. */
+function Shapes({ list, width, height, set }: { list: Shape[]; width: number; height: number; set: (s: Shape) => void }) {
+  return <div className="shp" role="radiogroup" aria-label="Shape">{list.map((s) => <button type="button" key={s.name} role="radio" aria-checked={s.width === width && s.height === height} aria-label={`${s.width} × ${s.height}`} title={`${s.width} × ${s.height}`} onClick={() => set(s)}><span><i style={drawn(s, 21)} /></span>{s.name}</button>)}</div>;
+}
 function Size({ tab }: { tab: Tab }) {
   const w = useCore(tab, 'width'), h = useCore(tab, 'height'), by = useCore('img2img', 'scale_by');
   const picture = make.useValue((m) => m.pictures[0]), old = presets.useValue((p) => /^sd1?$/i.test(p.list?.now ?? ''));
@@ -57,7 +62,7 @@ function Size({ tab }: { tab: Tab }) {
       {image ? <div style={{ marginBottom: 6 }}><Chips label="How the size is given" items={[['Exact size', 0], ['Times the picture', 1]]} on={(v) => !!v === !!times} set={(v) => by.set(v ? times || 1 : 0)} /></div> : null}
       {image && times ? <Numbered first label="Times" info={picture ? `${Math.round((picture.width * times) / 8) * 8} × ${Math.round((picture.height * times) / 8) * 8}` : undefined} value={times} min={0.5} max={4} step={0.05} set={by.set} /> : (
         <>
-          <Chips label="Size" items={(old ? SMALL : XL).map((x) => [x, x])} on={(x) => x === `${W} × ${H}`} set={(x) => { const [a, b] = x.split(' × ').map(Number); setCore(tab, { width: a!, height: b! }); }} />
+          <Shapes list={old ? SHAPES.small : SHAPES.large} width={W} height={H} set={(s) => setCore(tab, { width: s.width, height: s.height })} />
           <Numbered first label="Width" value={W} min={w.field?.min ?? 64} max={w.field?.max ?? 2048} step={w.field?.step} set={w.set} />
           <Numbered first label="Height" value={H} min={h.field?.min ?? 64} max={h.field?.max ?? 2048} step={h.field?.step} set={h.set} />
           <B icon="arrows-left-right" style={{ marginLeft: -14 }} onClick={() => setCore(tab, { width: H, height: W })}>Swap width and height</B>

@@ -16,9 +16,9 @@ import { GUTTER, useC } from '@/ui/theme';
 import { Pair, WriteButtons } from './parts';
 import { KEEP, SCRIPT, USE, reuse, scenes, takeOver, usePrompter } from './state';
 import type { Prompter as P } from './state';
-import { LOCKS, NSFW, list, pretty } from './words';
+import { LOCKS, NSFW, list, pretty, hasCompany } from './words';
 
-const RULES = ['Story scenes', 'Story genre', 'Place details', 'Polish the shot', "Character's own clothes", 'NSFW tone', 'Model'];
+const RULES = ['Story scenes', 'Story genre', 'Place details', 'Polish the shot', 'Body proportions', "Character's own clothes", 'NSFW tone', 'Model'];
 const BOX = ['Keep my prompt, add the scene', 'Write the negative box', 'Parts to write', 'Always include', 'Always exclude'];
 const ALL_LOCKS = [...LOCKS, ...NSFW].flat();
 const to = (tab: Tab, page: string) => () => go({ pathname: '/ext/[name]', params: { name: SCRIPT, tab, page } });
@@ -52,6 +52,8 @@ function Main({ tab, p }: { tab: Tab; p: P }) {
       <Top title="Inigo Prompt" right={<View style={{ paddingHorizontal: 12 }}><Switch on={p.on} label="Inigo Prompt" onChange={(v) => p.set({ [USE]: v })} /></View>} />
       <Scroll foot={16}>
         <Pair p={p} labels={['Character', 'Place']} first />
+        <Pair p={p} labels={['Second character', 'Also in the scene']} />
+        {hasCompany(p.value) ? <Pair p={p} labels={['Together']} /> : null}
         <View style={{ flexDirection: 'row', gap: 12, marginHorizontal: GUTTER, paddingTop: 13, paddingBottom: 15, borderTopWidth: 1, borderTopColor: c.line }}>
           {['Subject', 'Mode'].map((l) => (
             <View key={l} style={{ flex: 1 }}>

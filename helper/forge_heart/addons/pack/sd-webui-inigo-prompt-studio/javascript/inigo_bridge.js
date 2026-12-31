@@ -460,8 +460,9 @@
   }
 
   if (typeof onUiLoaded === "function") onUiLoaded(bind);
+  // Once the page has settled. onUiUpdate runs for every little change, all through a picture being made.
   if (typeof onAfterUiUpdate === "function") onAfterUiUpdate(bind);
-  if (typeof onUiUpdate === "function") onUiUpdate(bind);
+  else if (typeof onUiUpdate === "function") onUiUpdate(bind);
   setTimeout(bind, 600);
   setTimeout(bind, 2000);
 })();

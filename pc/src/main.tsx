@@ -17,6 +17,8 @@ import type { Source } from '@/lib/types';
 
 import { askToStop, generate, power } from './acts';
 import { Corner } from './corner';
+import { Finder } from './finder';
+import { Keys } from './keys';
 import { ForgeView } from './forge/forge';
 import type { Mine } from './forge/forge';
 import { MakeView } from './make/make';
@@ -112,8 +114,10 @@ function useKeys() {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const u = ui.get();
+      if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!u.full && !document.querySelector('.veil')) ui.set({ finding: true }); return; }
       if (e.ctrlKey && e.key === 'Enter' && u.view === 'make') { e.preventDefault(); return void generate(); }
       if (e.ctrlKey && !e.altKey && /^[1-4]$/.test(e.key)) { e.preventDefault(); return ui.set({ view: VIEWS[Number(e.key) - 1]![0] }); }
+      if (e.key === '?' && !e.ctrlKey && !u.full && !document.querySelector('.veil') && !(e.target as HTMLElement).closest?.('input,textarea,[contenteditable],[role=textbox]')) { e.preventDefault(); return ui.set({ keys: true }); }
       if (e.key === 'Escape' && !e.defaultPrevented && !u.full && !u.reading) { if (u.view === 'make' && u.panel.length) back(); else if (u.view === 'forge' && u.own) ui.set({ own: null }); }
     };
     addEventListener('keydown', key);
@@ -122,7 +126,7 @@ function useKeys() {
 }
 
 function App() {
-  const view = ui.useValue((u) => u.view), full = ui.useValue((u) => u.full), reading = ui.useValue((u) => u.reading), status = link.useValue((l) => l.status), state = link.useValue((l) => l.state), setup = link.useValue(settingUp), over = useDrop(), [seen, setSeen] = useState<Set<View>>(new Set(['make']));
+  const view = ui.useValue((u) => u.view), full = ui.useValue((u) => u.full), finding = ui.useValue((u) => u.finding), reading = ui.useValue((u) => u.reading), status = link.useValue((l) => l.status), state = link.useValue((l) => l.state), setup = link.useValue(settingUp), over = useDrop(), [seen, setSeen] = useState<Set<View>>(new Set(['make']));
   useKeys();
   if (!seen.has(view)) setSeen(new Set(seen).add(view));
   if (!status) return <div className="main"><div className="view" style={{ alignItems: 'center' }}>{state === 'off' ? <Miss icon="plugs" title="Forge Heart isn’t answering" text="Close this window and open it again." /> : <Wait />}</div></div>;
@@ -133,12 +137,15 @@ function App() {
       <div className="main">
         <nav className="rail" aria-label="Forge Heart">
           {VIEWS.map(([id, t, icon]) => <button type="button" key={id} aria-current={view === id ? 'page' : undefined} onClick={() => (id === view && id === 'make' ? ui.set({ panel: [] }) : ui.set({ view: id }))}><I n={icon} f={view === id && 'fill'} />{t}</button>)}
-          <button type="button" className="end" onClick={() => ui.set({ view: 'forge', pane: 'phones', own: null })}><I n="device-mobile" />Phone</button>
+          <button type="button" className="end" title="Find anything (Ctrl K)" aria-haspopup="dialog" onClick={() => ui.set({ finding: true })}><I n="magnifying-glass" />Find</button>
+          <button type="button" onClick={() => ui.set({ view: 'forge', pane: 'phones', own: null })}><I n="device-mobile" />Phone</button>
           <button type="button" className={forge === 'on' ? 'lit' : ''} disabled={forge === 'stopping'} onClick={() => (forge === 'off' ? void power('start') : askToStop())}><I n="power" f={forge === 'on' && 'bold'} />{forge === 'on' ? 'Forge on' : forge === 'starting' ? 'Starting' : forge === 'stopping' ? 'Stopping' : 'Forge off'}</button>
         </nav>
         {VIEWS.map(([id]) => { const Page = page[id]; return seen.has(id) ? <main className="view" key={id} hidden={view !== id}><Page /></main> : null; })}
       </div>
       {full ? <Viewer /> : null}
+      {finding ? <Finder /> : null}
+      <Keys />
       {reading ? <Reading of={reading} /> : null}
       {over ? <div className="drop"><h1>{view === 'make' && make.get().page !== 'text' ? 'Drop it to work from it' : 'Drop it to read its settings'}</h1></div> : null}
       <Says />

@@ -24,6 +24,8 @@ from .store import Store, read_json, try_json
 
 IMAGES = {".png", ".jpg", ".jpeg", ".webp", ".avif", ".gif"}
 MEDIA = IMAGES | {".mp4", ".webm"}
+# Beside a large PNG, Forge leaves a lighter copy of the same name. The PNG is the one to show.
+_IMAGE_RANK = {".png": 0, ".jpg": 1, ".jpeg": 2, ".webp": 3, ".avif": 4, ".gif": 5}
 
 
 def read_infotext(path: Path) -> str:
@@ -38,6 +40,34 @@ def read_infotext(path: Path) -> str:
         return exif or ""
     except (OSError, ValueError, SyntaxError):
         return ""
+
+
+def read_saved_text(path: Path) -> str:
+    """The prompt in this file, or in the PNG or JPG saved beside it under the same name."""
+    text = read_infotext(path)
+    if text.strip():
+        return text
+    return next((got for q in copies(path) if (got := read_infotext(q)).strip()), text)
+
+
+def copies(path: Path) -> list[Path]:
+    """The same picture in another format, saved beside it under the same name."""
+    here = path.suffix.lower()
+    return [q for ext in _IMAGE_RANK if ext != here and (q := path.with_suffix(ext)).is_file()] if here in IMAGES else []
+
+
+def _one_picture(rows: list) -> list:
+    """One row per picture. A PNG and a JPG of the same name count as the PNG. Videos stay separate."""
+    best: dict[str, tuple] = {}
+    for row in rows:
+        path = row[1].lower()
+        name, ext = os.path.splitext(path)
+        rank = _IMAGE_RANK.get(ext)
+        key, rank = (path, 0) if rank is None else (name, rank)
+        had = best.get(key)
+        if had is None or rank < had[0]:
+            best[key] = (rank, row)
+    return [row for _, row in best.values()]
 
 
 BASES = [(r"(sd|stable.?diffusion).?xl", "SDXL 1.0"), (r"(sd|stable.?diffusion).?v?1", "SD 1.5"), (r"(sd|stable.?diffusion).?v?2", "SD 2.1"), (r"flux", "Flux.1")]
@@ -199,24 +229,25 @@ class Library:
         return items
 
     # Pictures
-    def thumb(self, path: Path, width: int) -> Path:
-        width = min((240, 480, 960, 1440), key=lambda w: abs(w - width))
+    def thumb(self, path: Path, width: int, exact: bool = False) -> Path:
+        """A smaller copy. `exact` is for one picture shown large: as wide as it stands on that screen, so nothing shrinks it a second time."""
+        width = max(240, min(2560, width)) if exact else min((240, 480, 960, 1440, 1920), key=lambda w: abs(w - width))
         st = path.stat()
-        out = self.thumbs / (hashlib.sha1(f"{path}|{st.st_mtime_ns}|{st.st_size}|{width}".encode()).hexdigest() + ".webp")
+        out = self.thumbs / (hashlib.sha1(f"{path}|{st.st_mtime_ns}|{st.st_size}|{width}{'x' * exact}".encode()).hexdigest() + ".webp")
         if not out.exists():
             try:
                 with Image.open(path) as im:
-                    im.draft("RGB", (width, width * 2))
+                    im.draft("RGB", (width * 2, width * 4) if exact else (width, width * 2))
                     im = ImageOps.exif_transpose(im)
                     im = im.convert("RGBA" if "A" in im.getbands() else "RGB")
-                    im.thumbnail((width, width * 3))
+                    im.thumbnail((width, width * 3), Image.Resampling.LANCZOS if exact else Image.Resampling.BICUBIC, reducing_gap=None if exact else 2.0)
             except (FileNotFoundError, PermissionError):  # gone or in use, which says nothing about the picture
                 raise
             except (OSError, ValueError, SyntaxError) as e:
                 raise Damaged(path) from e
             tmp = out.with_suffix(f".{os.getpid()}.{id(im)}.tmp")
             try:
-                im.save(tmp, "WEBP", quality=82, method=3)
+                im.save(tmp, "WEBP", quality=95 if exact else 90 if width >= 960 else 82, method=3)
             except OSError:
                 with contextlib.suppress(OSError):
                     tmp.unlink(missing_ok=True)
@@ -304,15 +335,16 @@ class Library:
     def _found(self, folder: str) -> list[tuple[float, str, Path]]:
         """Every picture of a folder, or of the ones Forge makes pictures into, newest first."""
         if folder == "favourites":
-            return sorted(((t, p, Path(p).parent) for t, p in self.favourites.found()), reverse=True, key=lambda x: x[:2])
-        all_, found = self.folders(), []
-        for root in {all_[f] for f in (self.EVERYTHING if folder == "all" else (folder,)) if f in all_}:
-            stack = [str(root)]
-            while stack:
-                files, dirs = self._look(stack.pop())
-                found += [(t, p, root) for t, p in files]
-                stack += dirs
-        return sorted(found, reverse=True, key=lambda x: x[:2])
+            rows = [(t, p, Path(p).parent) for t, p in self.favourites.found()]
+        else:
+            all_, rows = self.folders(), []
+            for root in {all_[f] for f in (self.EVERYTHING if folder == "all" else (folder,)) if f in all_}:
+                stack = [str(root)]
+                while stack:
+                    files, dirs = self._look(stack.pop())
+                    rows += [(t, p, root) for t, p in files]
+                    stack += dirs
+        return sorted(_one_picture(rows), reverse=True, key=lambda x: x[:2])
 
     def _look(self, folder: str) -> tuple[list[tuple[float, str]], list[str]]:
         """The pictures and folders in one folder. Windows notes when something was last added to or taken from a folder, so one that
@@ -340,7 +372,7 @@ class Library:
         self.asked = time.time()
         text = self.texts.get((path, at))
         if text is None:
-            text = read_infotext(Path(path)).lower()[:6000]
+            text = read_saved_text(Path(path)).lower()[:6000]
             if len(self.texts) > 12000:
                 self.texts.clear()
             self.texts[path, at] = text
@@ -379,12 +411,18 @@ class Library:
         return {"items": items, "next": last if len(items) >= limit else None, "total": len(found)}
 
     def recycle(self, paths: list[Path]) -> list[Path]:
-        """Moves pictures to the Recycle Bin, and says which went."""
+        """Moves pictures to the Recycle Bin, and says which went. The lighter copies saved beside one go with it, or they'd take its place."""
         went = []
         for p in paths:
+            if p in went:  # it went as the copy of another
+                continue
             with contextlib.suppress(OSError):
                 send2trash(str(p))
                 went.append(p)
+                for copy in copies(p):
+                    with contextlib.suppress(OSError):
+                        send2trash(str(copy))
+                        went.append(copy)
         self.favourites.put(went, False)
         return went
 

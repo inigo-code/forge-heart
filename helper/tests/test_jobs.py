@@ -64,6 +64,112 @@ def test_hires_fix_never_sends_the_words_use_same():
     assert same({"prompt": "x"}) == {"prompt": "x"}
 
 
+def decoders(tmp_path, monkeypatch):
+    from forge_heart import previews as pv
+    monkeypatch.setattr(pv, "LEAST", 4)
+    folder = tmp_path / "models" / "VAE-taesd"
+    folder.mkdir(parents=True)
+    for name in pv.NAMES:
+        (folder / name).write_bytes(b"PK" + b"x" * 8)
+    return folder
+
+
+def test_a_job_asks_for_taesd_when_decoders_are_ready(tmp_path, monkeypatch):
+    from forge_heart import previews as pv
+    decoders(tmp_path, monkeypatch)
+    monkeypatch.setattr(pv, "fetch_one", lambda *a, **k: (_ for _ in ()).throw(AssertionError("downloaded anyway")))
+    jobs = Jobs(SimpleNamespace(data=tmp_path, settings={"forge_dir": str(tmp_path)}), Forge(), Pictures(), [])
+    sent = asyncio.run(jobs.prepare_preview({"prompt": "x", "override_settings": {"CLIP_stop_at_last_layers": 2}}))
+    assert sent == {"prompt": "x", "override_settings": {"CLIP_stop_at_last_layers": 2, "show_progress_type": "TAESD"}}
+
+
+def test_a_job_keeps_its_own_preview_choice(tmp_path, monkeypatch):
+    decoders(tmp_path, monkeypatch)
+    jobs = Jobs(SimpleNamespace(data=tmp_path, settings={"forge_dir": str(tmp_path)}), Forge(), Pictures(), [])
+    asked = {"prompt": "x", "override_settings": {"show_progress_type": "RGB"}}
+    assert asyncio.run(jobs.prepare_preview(asked)) == asked
+
+
+def test_a_missing_decoder_leaves_views_on_rgb(tmp_path, monkeypatch):
+    from forge_heart import previews as pv
+    async def gone(*a, **k):
+        return False
+    monkeypatch.setattr(pv, "fetch_one", gone)
+    jobs = Jobs(SimpleNamespace(data=tmp_path, settings={"forge_dir": str(tmp_path)}), Forge(), Pictures(), [])
+    asked = {"prompt": "x"}
+    assert asyncio.run(jobs.prepare_preview(asked)) == asked
+    folder = tmp_path / "models" / "VAE-taesd"
+    assert folder.is_dir() and not list(folder.iterdir())
+
+
+def test_decoders_are_downloaded_whole_before_use(tmp_path, monkeypatch):
+    import httpx
+    from forge_heart import previews as pv
+    monkeypatch.setattr(pv, "LEAST", 4)
+    seen = []
+
+    def answer(request):
+        seen.append(str(request.url))
+        if "taef2" in str(request.url):
+            return httpx.Response(200, content=b"<html>no</html>", headers={"content-type": "text/html"})
+        return httpx.Response(200, content=b"PK" + b"x" * 8, headers={"content-type": "application/octet-stream"})
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as http:
+            p = pv.Previews(tmp_path / "VAE-taesd", http=http)
+            return await p.fill(), await p.ok()
+    filled, ok = asyncio.run(go())
+    folder = tmp_path / "VAE-taesd"
+    assert filled is False and ok is False
+    assert sorted(q.name for q in folder.iterdir()) == sorted(n for n in pv.NAMES if n != "taef2_decoder.pth")
+    # The first try was four answers; the second only asked again for the one still missing.
+    assert seen == [pv.SOURCE + n for n in pv.NAMES] + [pv.SOURCE + "taef2_decoder.pth"]
+
+
+def test_ready_previews_download_missing_decoders_once(tmp_path, monkeypatch):
+    import httpx
+    from forge_heart import previews as pv
+    monkeypatch.setattr(pv, "LEAST", 4)
+    seen = []
+
+    def answer(request):
+        seen.append(str(request.url))
+        return httpx.Response(200, content=b"PK" + b"x" * 8, headers={"content-type": "application/octet-stream"})
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as http:
+            p = pv.Previews(tmp_path / "VAE-taesd", http=http)
+            first = await p.ok()
+            again = await p.ok()
+            return first, again
+    assert asyncio.run(go()) == (True, True)
+    assert sorted(seen) == sorted(pv.SOURCE + n for n in pv.NAMES)
+
+
+def test_a_queued_job_sends_the_preview_override(tmp_path, monkeypatch):
+    decoders(tmp_path, monkeypatch)
+    async def go():
+        jobs = Jobs(SimpleNamespace(data=tmp_path, settings={"forge_dir": str(tmp_path)}), Forge(), Pictures(), [])
+        sent = []
+
+        async def post(path, payload):
+            sent.append(payload)
+            return {"images": [], "info": json.dumps({})}
+        monkeypatch.setattr(jobs, "post", post)
+        monkeypatch.setattr(jobs, "keep", lambda *a: None)
+        jobs.jobs.append({"id": "1", "kind": "txt2img", "state": "queued", "images": [], "made": 0})
+        jobs.payloads["1"] = {"prompt": "x"}
+        task = asyncio.create_task(jobs.run())
+        for _ in range(100):
+            await asyncio.sleep(0.01)
+            if jobs.jobs[0]["state"] in ("done", "failed"):
+                break
+        task.cancel()
+        return sent
+    sent = asyncio.run(go())
+    assert sent[0]["override_settings"] == {"show_progress_type": "TAESD"}
+
+
 def test_a_large_picture_points_at_the_png_not_its_lighter_copy(tmp_path):
     from PIL import Image, PngImagePlugin
     text, im = "a cliff\nSteps: 6", Image.new("RGB", (8, 8))

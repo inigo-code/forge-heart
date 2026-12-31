@@ -1,13 +1,13 @@
 import { Image } from 'expo-image';
 import { useIsFocused } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { BackHandler, ScrollView, View, useWindowDimensions } from 'react-native';
+import { BackHandler, PixelRatio, ScrollView, View, useWindowDimensions } from 'react-native';
 
 import { go } from '@/lib/go';
 import { forgetJob, jobs, takenOut } from '@/lib/jobs';
 import { readInfo } from '@/lib/infotext';
 import { make } from '@/lib/make';
-import { pictureOf } from '@/lib/pc';
+import { pictureOf, sharpOf } from '@/lib/pc';
 import { isFav, removed, stars, viewing } from '@/lib/pictures';
 import { changeJob, pageOf } from '@/lib/sync';
 import type { Job } from '@/lib/types';
@@ -27,6 +27,9 @@ export function Work({ job, onAgain }: { job: Job; onAgain: () => Promise<void> 
   const c = useC();
   const { width, height } = useWindowDimensions();
   const preview = jobs.useValue((j) => (j.now?.id === job.id ? j.now.preview : null));
+  // The last look at it waits under the finished picture, so it sharpens instead of going dark first.
+  const [last, setLast] = useState({ id: '', src: '' });
+  if (preview && (last.src !== preview || last.id !== job.id)) setLast({ id: job.id, src: preview });
   const starred = stars.useValue((s) => s.of);
   const out = removed.useValue((r) => r.keys);
   const [at, setAt] = useState(0), [asking, setAsking] = useState(false);
@@ -94,11 +97,11 @@ export function Work({ job, onAgain }: { job: Job; onAgain: () => Promise<void> 
         {going || shown ? (
           <Press disabled={going} still dim={0.9} onPress={view} accessibilityLabel={going ? 'The picture so far' : 'Open the picture'} style={{ height: tall, backgroundColor: c.low, alignItems: 'center', justifyContent: 'center' }}>
             {source ? (
-              <Compare key={job.id} before={sourceOf({ ref: source })} after={pictureOf(shown!.key, 1440)} width={fit} height={(fit * h) / w} onGone={() => setLost(job.id)} />
+              <Compare key={job.id} before={sourceOf({ ref: source })} after={sharpOf(shown!.key, fit * PixelRatio.get())} width={fit} height={(fit * h) / w} onGone={() => setLost(job.id)} />
             ) : shown && !going ? (
-              <Image source={pictureOf(shown.key, 1440)} placeholder={preview ? { uri: preview } : undefined} style={{ width: '100%', height: '100%' }} contentFit="contain" transition={180} />
+              <Image source={sharpOf(shown.key, fit * PixelRatio.get())} placeholder={last.id === job.id && job.images.length === 1 ? { uri: last.src } : undefined} placeholderContentFit="contain" style={{ width: '100%', height: '100%' }} contentFit="contain" transition={220} />
             ) : preview ? (
-              <Image source={{ uri: preview }} style={{ width: '100%', height: '100%' }} contentFit="contain" transition={0} cachePolicy="none" />
+              <Image source={{ uri: preview }} style={{ width: '100%', height: '100%' }} contentFit="contain" transition={260} cachePolicy="none" />
             ) : (
               <View style={{ alignItems: 'center', gap: 10 }}>
                 <Icon name="hammer" size={44} color={c.line} filled />

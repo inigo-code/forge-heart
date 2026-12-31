@@ -7,11 +7,15 @@ import { go } from '@/lib/go';
 import { useFolder } from '@/lib/folder';
 import { pictureOf } from '@/lib/pc';
 import { isFav, removed, stars, viewing } from '@/lib/pictures';
+import { store } from '@/lib/store';
 import type { Shot } from '@/lib/types';
 import { dayName, many, say } from '@/lib/words';
 
 import { Empty, Icon, Press, T, Wait, useToTop } from './parts';
 import { GUTTER, useC } from './theme';
+
+/** How many more pictures stand side by side than the fewest, kept between visits. */
+export const wall = store<{ more: number }>({ more: 0 }, { name: 'wall' });
 
 type Line = { key: string; day: string; shots: Shot[] } | { key: string; row: Shot[] };
 
@@ -53,7 +57,7 @@ export function Gallery({ folder, search, top, onPick, onHold, onDay, chosen, em
   const out = removed.useValue((r) => r.keys), starred = stars.useValue((s) => s.of);
   const { list, button } = useToTop<Line>();
   const [pulled, setPulled] = useState(false);
-  const across = Math.max(2, Math.floor(width / 200)), side = (width - (across - 1) * 3) / across;
+  const across = Math.max(2, Math.floor(width / 200)) + wall.useValue((x) => x.more), side = (width - (across - 1) * 3) / across;
   const all = got?.items, busy = !!got?.busy, on = !!onPick;
   const items = useMemo(() => (all ?? []).filter((i) => !out.has(i.key) && (videos || !i.video)), [all, out, videos]);
   const lines = useMemo(() => linesOf(items, across), [items, across]);

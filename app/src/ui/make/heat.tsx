@@ -20,16 +20,18 @@ export function Heat({ job, small }: { job: Job; small?: boolean }) {
   const [w, setW] = useState(0);
   const at = useSharedValue(0);
   const part = Math.min(1, Math.max(0, p?.progress ?? 0));
+  useEffect(() => { at.set(0); }, [job.id, at]);
   useEffect(() => {
     // It never cools: a second pass (Hires. fix) recounts, and the bar would jump back.
-    if (part === 0 || part > at.get() || at.get() - part > 0.5) at.set(withTiming(part, { duration: 600, reduceMotion: ReduceMotion.System }));
+    // Nor does it empty at the end, while Forge finishes the picture and says nothing.
+    if (part > at.get() || (part > 0 && at.get() - part > 0.5)) at.set(withTiming(part, { duration: 600, reduceMotion: ReduceMotion.System }));
   }, [part, at]);
   const cover = useAnimatedStyle(() => ({ transform: [{ translateX: at.get() * w }] }));
 
   const status = link.useValue((l) => l.status), queued = job.state === 'queued', stuck = queued ? held(status) : null;
-  const steps = p?.steps ?? 0, on = !queued && part > 0 && steps > 0;
-  const title = stuck ? stuck.title : queued ? 'Waiting its turn' : job.kind === 'extras' ? 'Upscaling' : on ? `Step ${Math.min(steps, (p?.step ?? 0) + 1)} of ${steps}` : 'Getting ready';
-  const rest = stuck ? stuck.text : queued ? null : on && p?.eta ? left(p.eta) : job.kind === 'extras' ? 'Large pictures take a minute or two' : 'Loading the model can take a minute';
+  const steps = p?.steps ?? 0, on = !queued && part > 0 && steps > 0, begun = jobs.useValue((s) => s.now?.id === job.id && s.now.begun);
+  const title = stuck ? stuck.title : queued ? 'Waiting its turn' : job.kind === 'extras' ? 'Upscaling' : on ? `Step ${Math.min(steps, (p?.step ?? 0) + 1)} of ${steps}` : begun ? 'Finishing' : 'Getting ready';
+  const rest = stuck ? stuck.text : queued ? null : on ? (p?.eta != null ? left(p.eta) : 'Working out how long it takes') : begun ? 'A few seconds left' : job.kind === 'extras' ? 'Large pictures take a minute or two' : 'Loading the model can take a minute';
   const sub = [rest, (p?.rounds ?? 0) > 1 ? `part ${(p?.round ?? 0) + 1} of ${p?.rounds}` : null, waiting && !queued ? `${waiting} waiting` : null].filter(Boolean).join(', ');
   const act = (what: 'stop' | 'skip') => () => void stopJob(job.id, what).catch(tellProblem);
   const words = <><T v="strong">{title}</T>{sub ? <T v="small" numberOfLines={2}>{sub}</T> : null}</>;

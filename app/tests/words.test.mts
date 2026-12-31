@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { readInfo } from '../src/lib/infotext.ts';
 import { complete, dropLora, editedTo, escape, join, loras, pieces, setLora, typing, weigh } from '../src/lib/prompt.ts';
 import { marks, snap } from '../src/lib/scale.ts';
+import { dayName } from '../src/lib/words.ts';
 
 test('a LoRA goes in once, with its words, and comes out clean', () => {
   const a = setLora('a lighthouse,', 'ink_wash', 0.7, 'ink wash, a lighthouse');
@@ -51,4 +52,13 @@ test('a drive is called by its letter, and speaks up only when there is little l
   assert.match(spaceNote(d), /^Room is running low\./);
   assert.match(spaceNote({ ...d, full: true }), /^Drive C is full\./);
   assert.equal(spaceNote({ ...d, low: false }), '');
+});
+
+test('a day of the last months has no year, even in January', () => {
+  const ago = (days: number) => dayName(Date.now() / 1000 - days * 86400);
+  assert.equal(ago(0), 'Today');
+  assert.equal(ago(1), 'Yesterday');
+  assert.match(ago(20), /^\d{1,2} \p{L}+$/u);
+  assert.match(ago(290), /^\d{1,2} \p{L}+$/u);
+  assert.match(ago(400), /^\d{1,2} \p{L}+ \d{4}$/u);
 });

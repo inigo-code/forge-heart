@@ -62,7 +62,7 @@ export function ForgeView() {
     <>
       <div className="side1"><div className="scroll">
         <h1>{on ? 'Forge is on' : state === 'starting' ? 'Forge is starting' : state === 'stopping' ? 'Forge is stopping' : 'Forge is off'}</h1>
-        <small style={{ fontSize: 14.5, marginTop: 4 }}>{on ? (forge?.since ? `Running for ${long(Date.now() / 1000 - forge.since)}` : 'Running') : state === 'starting' ? (forge?.seconds ? `${took(forge.seconds)} so far` : 'It takes about half a minute') : state === 'off' && forge?.failed ? 'It closed while starting. Try once more, or repair it below.' : 'Start it to make pictures'}</small>
+        <small style={{ fontSize: 14.5, marginTop: 4 }}>{on ? (forge?.since ? `Running for ${long(Date.now() / 1000 - forge.since)}` : 'Running') : state === 'starting' ? (forge?.seconds ? `${took(forge.seconds)} so far` : 'It takes about a minute') : state === 'off' && forge?.failed ? 'It closed while starting. Try once more, or repair it below.' : 'Start it to make pictures'}</small>
         {on && mem?.gpu ? <Gauge name="Graphics memory" {...mem.gpu} /> : null}{on && mem ? <Gauge name="Memory" {...mem.ram} /> : null}
         <div className="q2" style={{ margin: '20px 0 14px' }}>
           {on ? <><B q busy={busy} onClick={() => { setBusy(true); ask('/fh/ask/unload', { method: 'POST', timeout: 60000 }).then(() => tell('The model is out of memory. It loads again with the next picture.')).catch(tellProblem).finally(() => setBusy(false)); }}>Free memory</B><B q disabled={tuning} onClick={() => void restart()}>Restart</B><B q disabled={tuning} onClick={askToStop}>Stop Forge</B></>
@@ -121,6 +121,8 @@ function Own({ tab, on }: { tab: string; on: boolean }) {
 function Settings({ on }: { on: boolean }) {
   const { list, problem } = settings.useValue((s) => s), [at, setAt] = useState<string | null>(null), [q, setQ] = useState(''), page = useRef<HTMLDivElement>(null);
   useEffect(() => { if (on) void readSettings(); }, [on]);
+  const seek = ui.useValue((u) => u.seek);
+  useEffect(() => { if (!seek) return; setQ(seek); ui.set({ seek: '' }); page.current?.scrollTo(0, 0); }, [seek]);
   const words = q.toLowerCase().split(/\s+/).filter(Boolean), here = list?.find((s) => s.title === at) ?? list?.[0], n = list?.reduce((a, s) => a + s.fields.length, 0) ?? 0;
   const found = words.length ? (list ?? []).flatMap((s) => s.fields.filter((f) => words.every((w) => `${s.title} ${f.label} ${f.info ?? ''}`.toLowerCase().includes(w))).map((f): Setting & { of?: string } => ({ ...f, of: s.title }))).slice(0, 80) : ((here?.fields ?? []) as (Setting & { of?: string })[]);
   return (

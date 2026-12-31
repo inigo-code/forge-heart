@@ -14,7 +14,8 @@ import { useC } from './theme';
 
 export function PictureSheet() {
   const c = useC();
-  const now = wanted.useValue((w) => w.now);
+  const asked = wanted.useValue((w) => w.now), [now, setNow] = useState(asked); // it still says what it asked while it goes down
+  if (asked && asked !== now) setNow(asked);
   const [sending, setSending] = useState<[number, number] | null>(null);
   const [problem, setProblem] = useState('');
   const close = () => {
@@ -43,7 +44,7 @@ export function PictureSheet() {
     }
   };
   return (
-    <Sheet open onClose={close}>
+    <Sheet open={!!asked} onClose={close}>
       <T v="head" accessibilityRole="header" style={{ marginBottom: 6 }}>{now.title}</T>
       {sending ? (
         <View style={{ minHeight: 186, alignItems: 'center', justifyContent: 'center', gap: 14 }} accessibilityLiveRegion="polite">

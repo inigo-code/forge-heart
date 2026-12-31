@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useShallow } from '@/lib/shallow';
@@ -5,7 +6,8 @@ import { useShallow } from '@/lib/shallow';
 import { added, againJob, busy, jobs } from '@/lib/jobs';
 import { imagePayloads, make, payload, readSchemas, schemas, send, upscalePayloads } from '@/lib/make';
 import type { Page as MakePage } from '@/lib/make';
-import { forgeOn, link } from '@/lib/pc';
+import { forgeOn, link, pictureOf } from '@/lib/pc';
+import { removed } from '@/lib/pictures';
 import { settingsFor } from '@/lib/sync';
 import { offerTelling } from '@/lib/telling';
 import type { Job } from '@/lib/types';
@@ -19,9 +21,10 @@ import { Extensions } from '@/ui/make/rows';
 import { Tray } from '@/ui/make/tray';
 import { UpscalePage } from '@/ui/make/upscale';
 import { Work } from '@/ui/make/work';
-import { Button, Empty, Foot, Page, Scroll, Seg, Wait } from '@/ui/parts';
+import { Button, Empty, Foot, Page, Press, Scroll, Seg, Wait } from '@/ui/parts';
 import { PowerButton } from '@/ui/power';
 import { tell, tellProblem } from '@/ui/say';
+import { useC } from '@/ui/theme';
 
 const PAGES: { value: MakePage; label: string }[] = [{ value: 'text', label: 'Text' }, { value: 'image', label: 'Image' }, { value: 'upscale', label: 'Upscale' }];
 
@@ -51,6 +54,18 @@ function label(m: { page: MakePage; n: number; pictures: number; up: number; mod
   const all = m.n * (m.page === 'image' ? Math.max(1, m.pictures) : 1);
   if (m.page === 'image' && m.mode.startsWith('inpaint') && all === 1) return 'Repaint the marked part';
   return all > 1 ? `Generate ${many(all, 'picture')}` : 'Generate';
+}
+
+/** The picture made last, beside the button that makes the next one. */
+function Last() {
+  const c = useC(), out = removed.useValue((r) => r.keys);
+  const last = jobs.useValue(useShallow((j) => { for (const x of j.list) { const p = x.ended ? x.images.find((i) => !out.has(i.key)) : undefined; if (p) return { id: x.id, key: p.key }; } return { id: '', key: '' }; }));
+  if (!last.key) return null;
+  return (
+    <Press dim={0.75} onPress={() => jobs.set({ shown: last.id, follow: false })} accessibilityLabel="Show the picture made last" style={{ width: 56, borderRadius: 12, overflow: 'hidden', backgroundColor: c.low }}>
+      <Image source={pictureOf(last.key, 240)} style={{ flex: 1 }} contentFit="cover" transition={160} />
+    </Press>
+  );
 }
 
 export default function Make() {
@@ -97,7 +112,10 @@ export default function Make() {
             {on ? (
               <View style={{ gap: 10 }}>
                 {running ? <Heat job={running} small /> : null}
-                <Button label={label(parts)} onPress={go} busy={sending} disabled={!known} />
+                <View style={{ flexDirection: 'row', gap: 12 }}>
+                  <Last />
+                  <Button label={label(parts)} onPress={go} busy={sending} disabled={!known} style={{ flex: 1 }} />
+                </View>
               </View>
             ) : (
               <View style={{ gap: 10 }}>

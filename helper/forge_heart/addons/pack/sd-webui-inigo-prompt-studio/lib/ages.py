@@ -6,19 +6,23 @@ import random
 import re
 
 ADULTS = {
-    "female": """Original character (OC)|Elsa|Harley Quinn|Wonder Woman|Lara Croft|Tifa Lockhart|Samus Aran|Aerith Gainsborough|Princess Leia|Scarlet Witch|Black Widow|Catwoman|Android 18|Yor Briar|Makima|Bayonetta
-        |Chun-Li|D.Va|Widowmaker|Mercy|Jill Valentine|Ada Wong|Claire Redfield|Poison Ivy|Jessica Rabbit|Morticia Addams|Elastigirl|Tiana|Megara|Esmeralda|Captain Marvel|Storm|Gamora|Emma Frost|Psylocke|Invisible Woman
-        |Nico Robin|Boa Hancock|Tsunade|Mitsuri Kanroji|Mirko|Yoruichi Shihouin|Matsumoto Rangiku|Tier Harribel|Unohana Retsu|Hange Zoe|Katsuragi Misato|Raiden Shogun|Yae Miko|Shenhe|Yelan|Ningguang|Beidou|Arlecchino|Mavuika|Eula
-        |Kafka (HSR)|Acheron (HSR)|Black Swan|Jingliu|Malenia|Yennefer|Triss Merigold|Shadowheart|Karlach|Eve (Stellar Blade)|Tracer|Pharah|Sombra|Evelynn|Caitlyn|Miss Fortune|Vi|Sona|Riven|Cammy White|Morrigan Aensland|Juri Han
-        |Mai Shiranui|Palutena|Urbosa|Camilla|Lightning|Lady Dimitrescu|Quiet|Scathach (Fate)|Rider|Morgan le Fay|Esdeath|Motoko Kusanagi|Revy|Riza Hawkeye|Cynthia|Jessie (Team Rocket)|Asami Sato|Shego|Leela|Loona|Charlie Morningstar""",
-    "male": """Original male (OC)|Gojo Satoru|Levi Ackerman|Nanami Kento|Geto Suguru|Hatake Kakashi|Uchiha Itachi|Roy Mustang|Leviathan (Obey Me)|Diluc|Zhongli|Kaeya|Tartaglia / Childe|Kaveh|Wriothesley|Neuvillette|Venom Snake (style OC)
-        |Spike Spiegel|Vash the Stampede|Hisoka Morow|Fushiguro Toji|Tomioka Giyu|Rengoku Kyojuro|Vinsmoke Sanji|Trafalgar Law|Portgas D. Ace|Roronoa Zoro|Son Goku|Vegeta|Hayakawa Aki|Saitama|Erwin Smith|Dazai Osamu|Nakahara Chuuya
-        |Gilgamesh|Howl|Sung Jin-Woo""",
+    "female": """Original character (OC)|Elsa|Harley Quinn|Wonder Woman|Princess Peach|Anna (Frozen)|Lara Croft|Tifa Lockhart|Samus Aran|Aerith Gainsborough|2B (Nier)|Nami (One Piece)|Princess Leia|Scarlet Witch
+        |Black Widow|Catwoman|Android 18|Yor Briar|Makima|Bayonetta|Chun-Li|D.Va|Ahri|Widowmaker|Mercy|Jill Valentine|Ada Wong|Claire Redfield|Poison Ivy|Jessica Rabbit|Rey|Morticia Addams|Elastigirl
+        |Tiana|Megara|Esmeralda|Captain Marvel|Storm|Jean Grey|Gamora|Emma Frost|Psylocke|Invisible Woman|Nico Robin|Boa Hancock|Yamato|Perona|Tsunade|Shinobu Kochou|Mitsuri Kanroji|Mirko|Yoruichi Shihouin
+        |Matsumoto Rangiku|Tier Harribel|Unohana Retsu|Hange Zoe|Katsuragi Misato|Raiden Shogun|Yae Miko|Shenhe|Yelan|Arlecchino|Navia|Clorinde|Mavuika|Eula|Ningguang|Beidou|Kafka (HSR)|Acheron (HSR)
+        |Black Swan|Jingliu|Elysia|Hoshimi Miyabi|Ranni the Witch|Malenia|Melina|Yennefer|Triss Merigold|Shadowheart|Karlach|Eve (Stellar Blade)|Tracer|Pharah|Sombra|Kai'Sa|Evelynn|Caitlyn|Miss Fortune
+        |Vi|Sona|Riven|Cammy White|Morrigan Aensland|Juri Han|Mai Shiranui|Palutena|Princess Daisy|Rosalina|Urbosa|Byleth (Female)|Camilla|Lightning|Android 21|Lady Dimitrescu|Quiet|Darkness (Konosuba)
+        |Jeanne d'Arc Alter|Scathach (Fate)|Nero Claudius|Jeanne d'Arc|Rider|Tamamo-no-Mae|Morgan le Fay|Albedo (Overlord · female)|Esdeath|Mizuhara Chizuru|Erza Scarlet|Mirajane Strauss|Motoko Kusanagi
+        |Kurisu Makise|Revy|Riza Hawkeye|Cynthia|Jessie (Team Rocket)|Asami Sato|Shego|Loona|Charlie Morningstar|Vaggie|Leela""",
+    "male": """Original male (OC)|Gojo Satoru|Levi Ackerman|Nanami Kento|Geto Suguru|Roronoa Zoro|Hatake Kakashi|Uchiha Itachi|Roy Mustang|Leviathan (Obey Me)|Diluc|Zhongli|Kaeya|Tartaglia / Childe
+        |Kaveh|Wriothesley|Neuvillette|Venom Snake (style OC)|Spike Spiegel|Vash the Stampede|Hisoka Morow|Ainz Ooal Gown|Fushiguro Toji|Tomioka Giyu|Rengoku Kyojuro|Vinsmoke Sanji|Trafalgar Law
+        |Portgas D. Ace|Son Goku|Vegeta|Hayakawa Aki|Saitama|Genos|Erwin Smith|Kaneki Ken|Dazai Osamu|Nakahara Chuuya|Gilgamesh|Howl|Sung Jin-Woo""",
 }
 ADULTS = {k: {x.strip() for x in v.split("|")} for k, v in ADULTS.items()}
 BARE = ("swimwear", "lingerie", "leisure", "nude")
 UNSET = ("", "(random)", "(none)", None)
 CHILD = re.compile(r"(?:^|_)(loli|shota|child|children|kid|kids|toddler|baby|underage|preteen|teen|teenage[rd]?|minor|young_(?:girl|boy))s?(?:_|$)")
+WORDS = {"rose"}  # a name that is also an ordinary word (the flower, not Rose of Street Fighter). Her full name still counts.
 SCHOOL = re.compile(r"school|classroom|serafuku|randoseru|kindergarten|buruma", re.I)
 # Words that have no place in a scene with anyone who isn't a clear adult, not even an everyday one.
 BODY = re.compile(r"""swim|bikini|trikini|competition_(?:suit|brief)|rash_guard|speedo|jammers|wetsuit|sarong|beachwear|lingerie|innerwear|underwear|(?:^|_)bras?(?:_|$)|panties|panty(?!hose)|thong|garter|bunny_?(?:suit|girl|leotard)|playboy|nightgown|nightshirt|negligee|babydoll|chemise
@@ -29,6 +33,8 @@ BODY = re.compile(r"""swim|bikini|trikini|competition_(?:suit|brief)|rash_guard|
     |plunging|(?:side|high|skirt|dress)_slit|pelvic_curtain|revealing|(?:^|_)exposed|harem_outfit|virgin_killer|wardrobe[-_]malfunction|open_(?:clothes|dress|fly|kimono)|unzipped|(?:clothes|dress|shirt|skirt|top|pants|shorts|pantyhose|curtain)_(?:lift|pull)|(?:lifting|pulling)_own_clothes|transparent(?!_background)|torn_(?:clothes|pantyhose|thighhighs)
     |leash|spank|spreader_bar|lap_dance|(?:^|_)tease|lick(?:s|ing)?(?:_|$)|hand_between_legs|(?:^|_)m_legs|legs_(?:up|over_head)|reclin|on_lap$|hot_tub|jacuzzi""", re.I | re.X)
 SHAPE = re.compile(r"breast|(?:^|_)hips(?:_|$)|curvy|voluptuous|hourglass(?!_earrings)|narrow_waist|thighs?(?:_|$)|bare_(?:legs|shoulders)|foot_focus|soles|from_below", re.I)  # only dropped: these come from a character's own looks, so another try would bring them back
+# Acts and explicit words: the same list as SEX in js/ages.js.
+SEX = re.compile(r"""(?:^|_)(?:lolis?|shotas?|nsfw|explicit|questionable|sex|sexual|hentai|porn|r18|xxx|lewd|pussy|vulva|vagina|vaginal|clitoris|penis|cock|dick|testicles|erection|anus|anal|genitals?|pubic(?:_hair)?|nipples?|areolae?|(?:pre)?cum(?:shot|drip)?|creampie|bukkake|ejaculation|orgasm|squirting|ahegao|fellatio|irrumatio|deepthroat|cunnilingus|anilingus|oral|paizuri|handjob|footjob|fingering|masturbation|masturbating|dildo|vibrator|sybian|hitachi|buttplug|sex_toys?|object_insertion|penetration|missionary|doggystyle|cowgirl_position|girl_on_top|mating_press|spitroast|tribadism|facesitting|grinding|humping|groping|bdsm|bondage|shibari|gag|gagged|slave|stripping|flashing|exhibitionism|uncensored|mosaic_censoring|no_(?:bra|panties|pants)|bottomless|aroused|in_heat|kiss|kissing|hetero|yuri|yaoi|bedroom_eyes)(?:_|$)""", re.I)
 EVERYDAY = {"mode": "sfw", "outfit_scope": "any", "scenario": "(random)", "outfit": "(random)", "act": "(random)", "position": "(random)", "fluids": "(random)", "toy": "(none)", "bdsm": "(none)", "nudity": "(random)"}
 
 
@@ -55,7 +61,7 @@ def one_word(characters: dict) -> set[str]:
         for c in people
         if c.get("label") not in ADULTS.get(subject, ())
         for n in (_plain(c.get("id")), _plain(c.get("tag")), _plain(c.get("label")))
-        if n and "_" not in n
+        if n and "_" not in n and n not in WORDS
     }
 
 
@@ -93,12 +99,28 @@ def adult(who: str, subject: str) -> bool:
     return who in ADULTS["male" if subject == "male" else "female"]
 
 
+def company(cfg: dict) -> list[str]:
+    """Everyone else named for the scene: the second character and the rest of the group."""
+    cast = cfg.get("cast") or []
+    return [str(w) for w in (cfg.get("partner"), *([cast] if isinstance(cast, str) else cast)) if w not in UNSET]
+
+
+def grown(who: str) -> bool:
+    return adult(who, "female") or adult(who, "male")
+
+
 def allowed(cfg: dict, characters: dict, *texts: str) -> bool:
     """Whether a scene with these choices may be written as asked."""
     if not revealing(cfg):
         return True
     who = cfg.get("character")
-    return (who in UNSET or adult(who, cfg.get("subject"))) and not any(names_a_child(t, characters) for t in (*texts, cfg.get("always_include")))
+    return (who in UNSET or adult(who, cfg.get("subject"))) and all(grown(w) for w in company(cfg)) and not any(names_a_child(t, characters) for t in (*texts, cfg.get("always_include")))
+
+
+def couple(cfg: dict, characters: dict, *texts: str) -> bool:
+    """Whether the people in this scene may be written as a couple: every one of them is a clear adult."""
+    who = cfg.get("character")
+    return (who in UNSET or adult(who, cfg.get("subject"))) and all(grown(w) for w in company(cfg)) and not any(names_a_child(t, characters) for t in (*texts, cfg.get("always_include")))
 
 
 def fit(cfg: dict, characters: dict, *texts: str) -> dict:
@@ -121,17 +143,18 @@ def tidy(cfg: dict, scene: str) -> str:
 def scene(roll, cfg: dict, characters: dict, last: dict, pins: dict, *texts: str) -> tuple[str, str]:
     """Writes the scene. For anyone who isn't a clear adult it is written again until it is an ordinary one, and what is left is taken out."""
     who, subject = cfg.get("character") or "(random)", cfg.get("subject") or "female"
-    young = any(names_a_child(t, characters) for t in (*texts, cfg.get("always_include")))
+    young = any(names_a_child(t, characters) for t in (*texts, cfg.get("always_include"))) or not all(grown(w) for w in company(cfg))
     if (young or not (who in UNSET or adult(who, subject))) and BODY.search(_plain(pins.get("pin_outfit"))):
         pins.pop("pin_outfit")
     best = None
     for _ in range(8):
         pos, neg = roll(who)
         who = last.get("character") or who
-        if adult(who, subject) and not young:
+        # The finished words are read too: someone picked at random is only known now.
+        if adult(who, subject) and not young and not names_a_child(pos, characters):
             return tidy(cfg, pos), neg
         tags = [t.strip() for t in pos.split(",") if t.strip() and not SHAPE.search(_plain(t))]
-        kept = [t for t in tags if not BODY.search(_plain(t))]
+        kept = [t for t in tags if not (BODY.search(_plain(t)) or SEX.search(_plain(t)))]
         if best is None or len(tags) - len(kept) < best[0]:
             best = (len(tags) - len(kept), kept, neg)
         if not best[0]:

@@ -13,9 +13,10 @@ Run the [Forge Neo](https://github.com/Haoming02/sd-webui-forge-classic/tree/neo
 - **Makes pictures** from words or from another picture, and upscales them. Hires. fix, Refiner, ControlNet, ADetailer and LoRAs are all there.
 - **Keeps a queue on the PC.** Line up a few prompts and lock the phone. They carry on without it, and it can tell you when they're done.
 - **Finds your pictures** by prompt, kind or day, and sends any picture's settings back to Make.
-- **Shows your models** with their previews and trigger words. With your own key, it searches and downloads from Civitai too, from the phone as well.
+- **Shows your models** with their previews and trigger words. Each LoRA in a prompt has its picture and its strength beside it. With your own key, it searches and downloads from Civitai too, from the phone as well.
 - **Brings your extensions along.** An extension you add to Forge gets a page in both apps.
 - **Starts and stops Forge**, frees its memory, and searches all of its settings.
+- **Finds anything on the PC.** Ctrl K goes straight to a page, a model, a setting or a recent prompt.
 
 ![The four pages of the phone app: Make, Pictures, Models and Forge](docs/screenshots/phone.webp)
 

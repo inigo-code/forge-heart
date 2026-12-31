@@ -95,14 +95,15 @@ export function dayName(at: number): string {
     named = now;
   }
   let name = names.get(day);
-  if (name === undefined) names.set(day, (name = writeDay(then, today, now - day)));
+  if (name === undefined) names.set(day, (name = writeDay(then, now - day)));
   return name;
 }
-function writeDay(then: Date, today: Date, days: number): string {
+function writeDay(then: Date, days: number): string {
   if (days <= 0) return 'Today';
   if (days === 1) return 'Yesterday';
   if (days < 7) return then.toLocaleDateString('en-GB', { weekday: 'long' });
-  return then.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', ...(then.getFullYear() === today.getFullYear() ? {} : { year: 'numeric' }) });
+  // In January, "25 December" can only be last month's: the year is said once a day could be mistaken for another.
+  return then.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', ...(days < 300 ? {} : { year: 'numeric' }) });
 }
 
 export function took(s: number): string {
@@ -112,7 +113,7 @@ export function took(s: number): string {
 }
 
 export function left(s: number): string {
-  if (s < 5) return 'Almost done';
+  if (s < 5) return 'A few seconds left';
   if (s < 55) return `About ${Math.round(s / 5) * 5} seconds left`;
   if (s < 90) return 'About a minute left';
   return `About ${Math.round(s / 60)} minutes left`;

@@ -13,13 +13,17 @@ import { dayName, many, plain, took } from '@/lib/words';
 import { again, bin, copyText, favourite, manyToMake, show, toImage, toUpscale } from './acts';
 import { openViewer, pictureMenu } from './make/stage';
 import { Img, drag, fileUrl } from './ui/files';
+import { soft } from './ui/motion';
 import { B, Find, I, IB, Miss, Spin, ToTop, Wait } from './ui/parts';
 import { Menu } from './ui/pick';
 import { say } from './ui/say';
+import { Said } from './ui/said';
 
 type Shot = Any & { name?: string };
 const NAMES: [string, string, string][] = [['all', 'Everything', 'images'], ['favourites', 'Favourites', 'star'], ['txt2img', 'Text', 'text-t'], ['img2img', 'Image', 'paint-brush'], ['extras', 'Upscaled', 'frame-corners'], ['txt2img-grids', 'Grids', 'squares-four'], ['img2img-grids', 'Image grids', 'grid-nine'], ['videos', 'Videos', 'film-strip'], ['saved', 'Saved', 'bookmark-simple']];
 const at = store<{ folder: string; q: string; day: string; key: string | null }>({ folder: 'all', q: '', day: '', key: null });
+/** How tall the pictures on the wall are, kept between visits. */
+const wall = store<{ tall: number }>({ tall: 200 }, { name: 'wall' });
 const endOf = (day: string) => { const d = new Date(`${day}T00:00:00`); d.setDate(d.getDate() + 1); return d.getTime() / 1000; };
 const nameOfDay = (day: string) => dayName(new Date(`${day}T12:00:00`).getTime() / 1000);
 
@@ -54,8 +58,8 @@ const Line = memo(function Line({ r, marks, several, hand }: { r: Row; marks: st
     <div className={`ln ${several ? 'many' : ''}`} style={{ height: r.h, contentVisibility: 'auto', containIntrinsicSize: `auto ${r.h}px` }}>{r.row.map(({ p, w }, k) => {
       const m = Number(marks[k]), now = !!(m & 1), on = !!(m & 2), fav = !!(m & 4);
       return (
-        <button type="button" key={p.key} style={{ width: w, height: r.h }} tabIndex={now ? 0 : -1} aria-current={several ? undefined : now} aria-pressed={several ? on : undefined} data-now={now || undefined} aria-label={`${p.video ? 'Video' : 'Picture'} made ${dayName(p.at)}${fav ? ', a favourite' : ''}`} onClick={(e) => hand.click(p, e)} onDoubleClick={(e) => !several && !e.ctrlKey && !e.shiftKey && hand.open(p)} {...drag(p)}>
-          <Img src={fileUrl(p.key, 480)} />
+        <button type="button" key={p.key} style={{ width: w, height: r.h }} tabIndex={now ? 0 : -1} aria-current={several ? undefined : now} aria-pressed={several ? on : undefined} data-now={now || undefined} data-key={p.key} aria-label={`${p.video ? 'Video' : 'Picture'} made ${dayName(p.at)}${fav ? ', a favourite' : ''}`} onClick={(e) => hand.click(p, e)} onDoubleClick={(e) => !several && !e.ctrlKey && !e.shiftKey && hand.open(p)} {...drag(p)}>
+          <Img src={fileUrl(p.key, w > 400 || r.h > 400 ? 960 : 480)} />
           <span className="tk" aria-hidden title={on ? 'Leave it out' : 'Choose it'} onClick={(e) => { e.stopPropagation(); hand.tick(p); }} onDoubleClick={(e) => e.stopPropagation()}><I n="check" f="bold" /></span>
           {fav ? <span className="ph1 fav"><I n="star" f="fill" /></span> : null}{p.video ? <span className="ph1"><I n="play" f="fill" /></span> : null}
         </button>);
@@ -74,14 +78,15 @@ export function PicturesView() {
     return () => { live = false; clearTimeout(t); };
   }, [folder, finished, out, starred]);
   useLayoutEffect(() => { const o = new ResizeObserver(() => box.current!.clientWidth && setW(box.current!.clientWidth - 26)); o.observe(box.current!); return () => o.disconnect(); }, []);
-  const items = useMemo(() => (got?.items ?? []).filter((i) => !out.has(i.key)), [got, out]), rows = useMemo(() => (w > 0 ? rowsOf(items, w, 200) : []), [items, w]);
+  const tall = wall.useValue((x) => x.tall);
+  const items = useMemo(() => (got?.items ?? []).filter((i) => !out.has(i.key)), [got, out]), rows = useMemo(() => (w > 0 ? rowsOf(items, w, tall) : []), [items, w, tall]);
   const counts = useMemo(() => new Map((tally?.days ?? []).map(([d, n]) => [nameOfDay(d), n])), [tally]);
   // Deleting one goes on to the next, not back to the top.
   const found = items.findIndex((i) => i.key === key), index = found >= 0 ? found : key && out.has(key) ? Math.min(last.current, items.length - 1) : 0, now = items[index] ?? null;
   useEffect(() => { if (found >= 0) last.current = found; }, [found]);
   const list = useMemo(() => items.filter((i) => chosen.has(i.key)), [items, chosen]), several = list.length > 0, problem = got?.problem ? say(got.problem) : '', busy = !got || got.busy;
   const go = (v: Partial<{ folder: string; day: string; q: string }>) => { at.set({ ...v, key: null }); setChosen(new Set()); from.current = null; box.current?.scrollTo(0, 0); };
-  const open = (i: Shot) => openViewer(items, i.key, { from: name, more });
+  const open = (i: Shot) => openViewer(items, i.key, { from: name, more, left: (k) => { at.set({ key: k }); const b = box.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(k)}"]`); b?.scrollIntoView({ block: 'nearest' }); b?.focus({ preventScroll: true }); } });
   const flip = (p: Shot) => { from.current = p.key; at.set({ key: p.key }); setChosen((s) => { const n = new Set(s); if (!n.delete(p.key)) n.add(p.key); return n; }); };
   const reach = (p: Shot) => {
     const a = Math.max(0, items.findIndex((i) => i.key === (from.current ?? now?.key))), b = items.indexOf(p);
@@ -122,7 +127,7 @@ export function PicturesView() {
   return (
     <>
       <div className="pane">
-        <div className="hdr"><h2 className="grow">Pictures</h2><Find value={q} set={(t) => go({ q: t })} placeholder="Search the prompts" /></div>
+        <div className="hdr"><h2 className="grow">Pictures</h2><label className="tall" title="How large the pictures are"><I n="grid-nine" /><input type="range" min={120} max={440} step={20} value={tall} aria-label="How large the pictures are" onChange={(e) => wall.set({ tall: Number(e.target.value) })} /><I n="square" /></label><Find value={q} set={(t) => go({ q: t })} placeholder="Search the prompts" /></div>
         <div className="row grow" style={{ alignItems: 'stretch', gap: 0 }}>
           <nav className="fl scroll" aria-label="Folders and days">
             {NAMES.filter(([id]) => id === 'all' || id === folder || (tally?.folders[id] ?? 0) > 0).map(([id, t, icon]) => <button type="button" key={id} aria-current={folder === id && !day} onClick={() => go({ folder: id, day: '' })}><I n={icon} f={folder === id && !day && 'fill'} /><span className="cut">{t}</span><small>{tally?.folders[id]?.toLocaleString('en')}</small></button>)}
@@ -172,12 +177,12 @@ function Details({ p, open }: { p: Shot; open: () => void }) {
   return (
     <aside className="det">
       <div className="scroll">
-        <button type="button" className="pv" onClick={open} aria-label="Fill the window with it" title="Fill the window">{p.video ? <video src={fileUrl(p.key)} muted loop autoPlay style={{ maxWidth: '100%', maxHeight: '100%' }} /> : <img src={fileUrl(p.key, 960)} alt="" />}</button>
+        <button type="button" className="pv" onClick={open} aria-label="Fill the window with it" title="Fill the window">{p.video ? <video src={fileUrl(p.key)} muted loop autoPlay style={{ maxWidth: '100%', maxHeight: '100%' }} /> : <img ref={soft} src={fileUrl(p.key, devicePixelRatio > 1.4 ? 960 : 480)} alt="" />}</button>
         <div className="ac">
           <button type="button" disabled={!a?.info} onClick={() => void again(seen)}><I n="hammer" />Use settings</button><button type="button" disabled={p.video} onClick={() => void toImage(seen)}><I n="paint-brush" />To Image</button>
           <button type="button" disabled={p.video} onClick={() => void toUpscale(seen)}><I n="frame-corners" />Upscale</button><button type="button" onClick={() => show({ key: p.key })}><I n="folder-open" />In folder</button>
         </div>
-        {info?.prompt ? <p className="sel" style={{ marginTop: 6, overflowWrap: 'anywhere' }}>{info.prompt}</p> : a ? <p className="mute">There are no settings saved in this one.</p> : null}
+        {info?.prompt ? <Said text={info.prompt} /> : a ? <p className="mute">There are no settings saved in this one.</p> : null}
         <div className="kv sel">{facts.flatMap(([k, t]) => (t ? [<span key={k}>{k}</span>, <span key={`${k}v`}>{t}</span>] : []))}</div>
         <div className="row" style={{ margin: '8px 0 0 -14px', gap: 0 }}>{a?.info ? <B icon="clipboard-text" onClick={() => copyText(a.info, 'Settings copied')}>Copy settings</B> : null}<span className="grow" /><IB icon="star" label={fav ? 'Take out of Favourites' : 'Add to Favourites'} aria-pressed={fav} fill={fav} lit={fav} onClick={() => void favourite([p], !fav)} /><Menu icon="dots-three-outline" label="More" items={pictureMenu(seen).slice(1)} /></div>
       </div>

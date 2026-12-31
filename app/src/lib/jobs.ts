@@ -12,7 +12,7 @@ import type { Job, Progress } from './types';
 type Jobs = {
   list: Job[];
   read: boolean;
-  now: { id: string; progress: Progress; preview: string | null } | null;
+  now: { id: string; progress: Progress; preview: string | null; /** Its steps have started, so silence after them is the finish. */ begun: boolean } | null;
   /** The job Make is showing, while it's made and until you go back to your prompt. */
   shown: string | null;
   /** True when the shown job was started here or opened from its live progress bar. Manual History/Queue picks do not move when another job starts. */
@@ -126,7 +126,7 @@ async function readNow(id: string): Promise<{ on: boolean; stale: boolean }> {
   const j = await ask<Job & { progress: Progress; rev?: string }>(`/fh/jobs/${id}?preview=${wanted}`);
   if (j.state !== 'working') return { on: false, stale: true };
   const p = j.progress;
-  jobs.set({ now: { id, progress: { ...(same ? old.progress : {}), ...p }, preview: p.live_preview ?? (same ? old.preview : null) } });
+  jobs.set({ now: { id, progress: { ...(same ? old.progress : {}), ...p }, preview: p.live_preview ?? (same ? old.preview : null), begun: (same && old.begun) || ((p.progress ?? 0) > 0 && (p.steps ?? 0) > 0) } });
   return { on: true, stale: j.rev !== undefined && j.rev !== edition };
 }
 

@@ -27,7 +27,7 @@ export async function power(action: 'start' | 'stop') {
     return false;
   }
 }
-export const askToStop = () => confirm({ title: 'Stop Forge?', text: jobs.get().list.some((j) => j.state === 'working' || j.state === 'queued') ? 'The one being made stops. What’s waiting goes on once Forge is started again.' : 'Starting it again takes about half a minute.', yes: 'Stop Forge', danger: true, onYes: () => void power('stop') });
+export const askToStop = () => confirm({ title: 'Stop Forge?', text: jobs.get().list.some((j) => j.state === 'working' || j.state === 'queued') ? 'The one being made stops. What’s waiting goes on once Forge is started again.' : 'Starting it again takes about a minute.', yes: 'Stop Forge', danger: true, onYes: () => void power('stop') });
 
 // ---- Making pictures
 /** Why what's on the page can't be made yet. */

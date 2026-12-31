@@ -14,6 +14,8 @@ import { IconButton, Press, T } from '@/ui/parts';
 import { tell } from '@/ui/say';
 import { GUTTER, useC } from '@/ui/theme';
 
+import { Used } from './loras';
+
 /** A prompt with its LoRAs as names and weights in place of <lora:…:…>. */
 export function Prompt({ text, lines, empty }: { text: string; lines?: number; empty: string }) {
   const c = useC();
@@ -55,6 +57,7 @@ export function PromptBox({ tab }: { tab: Tab }) {
           {styles.length ? <T v="small" color={c.act} style={{ marginTop: 6 }}>{styles.join(', ')}</T> : null}
         </Press>
         {ADDONS.map((a) => (a.InPrompt ? <a.InPrompt key={a.script} tab={tab} /> : null))}
+        <Used tab={tab} />
         <View style={s.tools}>
           <IconButton icon="cube" label="LoRAs" color={c.mute} onPress={() => router.navigate('/models')} />
           <IconButton icon="swatches" label="Styles" color={styles.length ? c.act : c.mute} onPress={() => chooseStyles(tab)} />

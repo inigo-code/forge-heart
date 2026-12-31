@@ -14,7 +14,8 @@ arrows-out-simple arrow-u-up-left arrow-u-up-right asterisk minus plus paint-bru
 arrow-counter-clockwise frame-corners share-network trash copy qr-code backspace lock lock-open download-simple camera pencil-simple warning-circle info
 dice-five gear-six power moon sun device-mobile pause stop skip-forward eye eye-slash plug wifi-slash arrows-clockwise arrows-left-right heart star
 folder-simple text-aa globe-simple clock check-circle cloud-slash stack palette mask-happy drop hand-pointing hourglass-medium sparkle link-simple
-dots-three-vertical funnel-simple sort-ascending keyboard cursor-text file-image tag note-pencil arrows-out hand upload-simple list-bullets image-square""".split()
+dots-three-vertical funnel-simple sort-ascending keyboard cursor-text file-image tag note-pencil arrows-out hand upload-simple list-bullets image-square
+squares-four grid-nine""".split()
 FILL = "hammer images cube desktop-tower lock stop paint-brush eraser check-circle warning-circle star heart".split()
 
 def cut(name, wght, wdth):
@@ -50,5 +51,7 @@ def icons():
     (OUT.parents[1] / "src" / "ui").mkdir(parents=True, exist_ok=True)
     (OUT.parents[1] / "src" / "ui" / "glyphs.ts").write_text(ts, encoding="utf-8")
 
-for n, (w, d) in CUTS.items(): cut(n, w, d)
+# The letters are only cut again when Archivo itself was put in the folder; the icons always are.
+if (SRC / "archivo.ttf").exists():
+    for n, (w, d) in CUTS.items(): cut(n, w, d)
 icons()

@@ -2,9 +2,11 @@ import { Image } from 'expo-image';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 
+import { tick } from '@/lib/feel';
 import { go } from '@/lib/go';
 import { choose } from '@/lib/choose';
 import { getPicture, painting } from '@/lib/getPicture';
+import { useGone, useLatest } from '@/lib/latest';
 import { make, setPictures, useCore } from '@/lib/make';
 import type { ImageMode } from '@/lib/make';
 import type { Source, Value } from '@/lib/types';
@@ -14,6 +16,7 @@ import type { Tool } from '@/ui/canvas';
 import { Control } from '@/ui/fields';
 import { PaintBar } from '@/ui/paintBar';
 import { Button, Icon, IconButton, Press, T } from '@/ui/parts';
+import { tell } from '@/ui/say';
 import { GUTTER, useC } from '@/ui/theme';
 
 import { PromptBox } from './prompt';
@@ -29,6 +32,8 @@ export function Core({ name, first, show, label }: { name: string; first?: boole
   return <Control field={{ ...field, label: label ?? field.label }} value={value} onChange={(v: Value) => set(v)} first={first} />;
 }
 
+export const sayGone = () => tell('The picture that was here is no longer on your PC');
+
 export function ImagePage() {
   const c = useC();
   const { width, height } = useWindowDimensions();
@@ -38,8 +43,9 @@ export function ImagePage() {
   const [brush, setBrush] = useState(0.1);
   const [color, setColor] = useState('#ffffff');
   const one = pictures[0];
+  useGone(sayGone);
   const change = () => getPicture({ many: mode === 'img2img', onPick: setPictures });
-  if (!one) return <><Choose onPress={change} text="Redraw it, repaint a part of it, or sketch over it." /><PromptBox tab="img2img" /><Tray tab="img2img" /><Extensions tab="img2img" /></>;
+  if (!one) return <><Choose onPress={change} onPick={(p) => setPictures([p])} text="Redraw it, repaint a part of it, or sketch over it." /><PromptBox tab="img2img" /><Tray tab="img2img" /><Extensions tab="img2img" /></>;
 
   const batch = pictures.length > 1;
   const paints = !batch && (mode === 'sketch' || mode === 'inpaint' || mode === 'inpaint_sketch');
@@ -131,17 +137,30 @@ export function Remove({ onPress }: { onPress: () => void }) {
   return <View style={{ position: 'absolute', right: 6, top: 6, borderRadius: 23, backgroundColor: '#0b1117b8' }}><IconButton icon="x" size={18} label="Remove this picture" color="#fff" onPress={onPress} /></View>;
 }
 
-export function Choose({ onPress, text }: { onPress: () => void; text: string }) {
-  const c = useC();
+/** Nothing chosen yet: choose one, or go on from one made lately. */
+export function Choose({ onPress, onPick, text }: { onPress: () => void; onPick: (s: Source) => void; text: string }) {
+  const c = useC(), lately = useLatest(4);
   return (
     <View style={[s.choose, { backgroundColor: c.low }]}>
       <T v="body" color={c.mute} style={{ textAlign: 'center' }}>{text}</T>
       <Button quiet icon="image" label="Choose a picture" onPress={onPress} style={{ paddingHorizontal: 24 }} />
+      {lately.length ? (
+        <View style={{ alignSelf: 'stretch', gap: 10, marginTop: 6 }}>
+          <T v="small" style={{ textAlign: 'center' }}>Or one you made lately</T>
+          <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 8 }}>
+            {lately.map((p, n) => (
+              <Press key={JSON.stringify(p.ref)} dim={0.75} onPress={() => { tick(); onPick(p); }} accessibilityLabel={`Use picture ${n + 1}, ${p.width} by ${p.height}`} style={{ flex: 1, maxWidth: 92, aspectRatio: 1, borderRadius: 10, overflow: 'hidden', backgroundColor: c.up }}>
+                <Image source={sourceOf(p, 240)} style={{ flex: 1 }} contentFit="cover" transition={160} />
+              </Press>
+            ))}
+          </View>
+        </View>
+      ) : null}
     </View>
   );
 }
 const s = StyleSheet.create({
   mode: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 54, marginHorizontal: GUTTER },
   bar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 3, borderBottomWidth: 1 },
-  choose: { marginTop: 14, minHeight: 230, alignItems: 'center', justifyContent: 'center', gap: 18, paddingHorizontal: 36, paddingVertical: 24 },
+  choose: { marginTop: 14, minHeight: 230, alignItems: 'center', justifyContent: 'center', gap: 18, paddingHorizontal: GUTTER, paddingVertical: 28 },
 });

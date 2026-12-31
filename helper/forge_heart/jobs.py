@@ -21,6 +21,7 @@ from .downloads import Trouble
 from .forge import Forge
 from .library import read_infotext
 from .pictures import Gone, Pictures
+from .previews import Previews
 from .store import Store, no_room, read_json, try_json
 
 KEEP = 60
@@ -80,6 +81,28 @@ def same(payload: dict) -> dict:
     return out
 
 
+class Pace:
+    """How long a picture still takes, from its own steps. Forge counts from the moment it was asked, loading the model
+    included, so its first guess for a picture of forty seconds was five minutes."""
+    def __init__(self):
+        self.of = None  # the job and the pass being timed
+        self.rate = None
+
+    def left(self, job: str, turn: int, part: float, now: float | None = None) -> float | None:
+        now = time.monotonic() if now is None else now
+        if not 0 < part < 1:
+            return None
+        if self.of is None or self.of[0] != job:
+            self.rate = None
+        if self.of != (job, turn) or part < self.seen[1]:  # a pass can be slower than the one before, so each is timed by itself
+            self.of, self.first, self.seen = (job, turn), (now, part), (now, part)
+        elif part > self.seen[1]:
+            self.seen = (now, part)
+            if now > self.first[0]:
+                self.rate = (part - self.first[1]) / (now - self.first[0])
+        return max(0.0, (1 - self.seen[1]) / self.rate - (now - self.seen[0])) if self.rate else None
+
+
 class Jobs:
     def __init__(self, store: Store, forge: Forge, pictures: Pictures, addons: list = ()):
         self.store, self.forge, self.pictures, self.addons = store, forge, pictures, addons
@@ -103,6 +126,8 @@ class Jobs:
         self.unsaved = False
         self.room = lambda: True  # whether the drives can take another picture
         self.run_id, self.changes = secrets.token_hex(3), 0
+        self._previews: Previews | None = None
+        self.pace = Pace()
 
     @property
     def rev(self) -> str:
@@ -232,7 +257,9 @@ class Jobs:
                 self.forge.http.post("/internal/progress", json={"id_task": self.task(job), "id_live_preview": preview_id, "live_preview": preview_id >= -1}, timeout=8),
                 self.forge.http.get("/sdapi/v1/progress?skip_current_image=true", timeout=8))
             s = at.json()["state"]
-            return {**r.json(), "step": s["sampling_step"], "steps": s["sampling_steps"], "round": s["job_no"], "rounds": s["job_count"]}
+            told = r.json()
+            told["eta"] = self.pace.left(job["id"], s["job_no"], told.get("progress") or 0)
+            return {**told, "step": s["sampling_step"], "steps": s["sampling_steps"], "round": s["job_no"], "rounds": s["job_count"]}
         except (httpx.HTTPError, ValueError, KeyError):
             return {}
 
@@ -243,7 +270,48 @@ class Jobs:
     AGAIN, SOON = 10, 2  # seconds until a full drive, or a Forge that is off, is looked at again
     held = False  # while the speed check has Forge to itself, new ones wait
 
+    def preview_folder(self) -> Path | None:
+        """Where Forge keeps TAESD decoders, when Forge's folder is known."""
+        settings = getattr(self.store, "settings", None)
+        raw = settings.get("forge_dir") if isinstance(settings, dict) else None
+        if raw is None:
+            raw = getattr(self.store, "forge_dir", None)
+            if raw == Path("."):
+                raw = None
+        return Path(raw) / "models" / "VAE-taesd" if raw else None
+
+    def previews(self, folder: Path) -> Previews:
+        if self._previews is None or self._previews.folder != folder:
+            self._previews = Previews(folder)
+        return self._previews
+
+    async def prepare_preview(self, payload: dict) -> dict:
+        """Asks for the sharper TAESD preview when its decoders are ready, keeping RGB otherwise."""
+        settings = payload.get("override_settings")
+        if isinstance(settings, dict) and "show_progress_type" in settings:
+            return payload
+        folder = self.preview_folder()
+        if folder is None:
+            return payload
+        try:
+            if not await self.previews(folder).ok():
+                return payload
+        except Exception:
+            logging.getLogger("forge_heart").exception("Could not prepare TAESD previews")
+            return payload
+        return {**payload, "override_settings": {**(settings if isinstance(settings, dict) else {}), "show_progress_type": "TAESD"}}
+
+    async def warm_previews(self):
+        folder = self.preview_folder()
+        if folder is not None:
+            try:
+                await self.previews(folder).ok()
+            except Exception:
+                logging.getLogger("forge_heart").exception("Could not prepare TAESD previews")
+
     async def run(self):
+        if self.preview_folder() is not None:
+            self._warming = asyncio.create_task(self.warm_previews())
         while True:
             job = next((j for j in self.jobs if j["state"] == "queued"), None)
             if job is None or self.held:
@@ -285,6 +353,7 @@ class Jobs:
                 body = await self.post("extra-single-image", payload)
                 images, info = [body["image"]], {}
             else:
+                payload = await self.prepare_preview(payload)
                 for a in self.addons:
                     if after := await a.before_job(payload):
                         undo.append(after)

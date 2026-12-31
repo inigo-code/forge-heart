@@ -48,7 +48,7 @@ def test_no_school():
 
 class Http:
     async def get(self, *a, **k):
-        labels = ["Use Inigo", "Keep this scene", "Subject", "Mode", "Character", "Clothes", "Scenario"]
+        labels = ["Use Inigo", "Keep this scene", "Subject", "Mode", "Character", "Clothes", "Scenario", "Second character", "Also in the scene"]
         return type("R", (), {"json": lambda s: [{"name": "inigo prompt", "args": [{"label": x} for x in labels]}], "status_code": 404})()
 
 
@@ -66,6 +66,17 @@ def test_jobs_are_held_to_it():
         job(True, False, "female", "nsfw", "Tifa Lockhart", "any", "(random)", prompt="anya forger")
     assert job(True, False, "female", "nsfw", "(random)", "any", "(random)")[4] in ages.ADULTS["female"]
     assert job(True, False, "female", "sfw", "Anya Forger", "any", "(random)")[4] == "Anya Forger"
+
+
+@pytest.mark.parametrize("second, group", [("Anya Forger", []), ("(none)", ["Anya Forger"]), ("Yor Briar", ["Ada Wong", "Anya Forger"]), ("Someone New", [])])
+def test_everyone_in_the_scene_is_held_to_it(second, group):
+    with pytest.raises(Trouble):
+        job(True, False, "female", "nsfw", "Tifa Lockhart", "any", "group", second, group)
+    assert job(True, False, "female", "sfw", "Tifa Lockhart", "any", "(random)", second, group)[7:] == [second, group]
+
+
+def test_adults_together_are_left_alone():
+    assert job(True, False, "female", "nsfw", "Tifa Lockhart", "any", "group", "Yor Briar", ["Ada Wong"])[4:] == ["Tifa Lockhart", "any", "group", "Yor Briar", ["Ada Wong"]]
 
 
 @pytest.fixture

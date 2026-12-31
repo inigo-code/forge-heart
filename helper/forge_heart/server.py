@@ -37,7 +37,7 @@ from .forge import Forge
 from .install import Setup, set_options
 from .jobs import Jobs
 from .kept import Prompts
-from .library import Damaged, Library, read_infotext
+from .library import Damaged, Library, read_saved_text
 from .news import News
 from .pictures import LARGEST, Gone, Pictures
 from .schema import SECRET, Schemas
@@ -374,15 +374,15 @@ async def models(request: Request):
     return JSONResponse(await library.models(kind, refresh="refresh" in request.query_params))
 
 
-async def small(path, width: str):
-    return await asyncio.get_running_loop().run_in_executor(library.painters, library.thumb, path, int(width))
+async def small(path, width: str, exact: bool = False):
+    return await asyncio.get_running_loop().run_in_executor(library.painters, library.thumb, path, int(width), exact)
 
 
 async def picture(path, request: Request):
     width = request.query_params.get("w")
     if width and path.suffix.lower() not in (".mp4", ".webm", ".gif"):
         try:
-            path = await small(path, width)
+            path = await small(path, width, "exact" in request.query_params)
         except Damaged:  # the picture itself goes instead: a screen may still draw part of it
             pass
         except OSError as e:
@@ -476,7 +476,7 @@ async def file(request: Request):
         return JSONResponse({"ok": True}) if await remove([path]) else fail("in-use", 409)
     if "info" in request.query_params:
         width, height = await run_in_threadpool(library.measure, path)
-        info = await run_in_threadpool(read_infotext, path)
+        info = await run_in_threadpool(read_saved_text, path)
         took = timed.said(info) or next((im.get("took") for j in jobs.jobs for im in j["images"] if im["path"] == str(path)), None) or (None if info else await run_in_threadpool(timed.of_file, path))
         return JSONResponse({"info": info, "took": took, "fav": path in library.favourites, "name": path.name, "size": path.stat().st_size, "at": path.stat().st_mtime, "width": width, "height": height})
     return await picture(path, request)

@@ -5,15 +5,22 @@ import random
 import re
 
 from .engine import (
+    _CLOTHED_ACCESS,
+    _MIRROR_TAG_RE,
+    _WATERISH_RE,
+    _is_garment_blocking_nude,
     character_palette_colors,
     current_outfit_scope,
     finish_tags,
     framing_crops_feet,
     is_real_garment,
+    keep_mirrors,
+    keep_scoped_tag,
     load_rules,
     norm_tag,
     split_tags,
 )
+from .roles import current_costume_role, keep_role_tag
 
 FRAMING = {
     "close-up",
@@ -379,6 +386,220 @@ def apply_solo_bias(act: str, pos: str, scenario: str, bias: str) -> tuple[str, 
         if current_outfit_scope() not in ("swimwear", "lingerie", "leisure"):
             extra.append("completely_nude")
     return act, pos, extra
+
+
+# Exact tags. "sex" must not match clothed_sex or sex_from_behind.
+_SEX_VISIBLE = {
+    "vaginal",
+    "anal",
+    "anilingus",
+    "cunnilingus",
+    "fellatio",
+    "paizuri",
+    "fingering",
+    "tribadism",
+    "facesitting",
+    "oral",
+    "sumata",
+    "thigh_sex",
+    "thighjob",
+    "groping",
+    "grinding",
+    "licking",
+    "sex_from_behind",
+    "carrying_sex",
+    "lap_sex",
+    "doggystyle",
+    "masturbation",
+    "female_masturbation",
+    "male_masturbation",
+    "presenting",
+    "presenting_pussy",
+    "presenting_anus",
+    "presenting_ass",
+    "spreading_own_pussy",
+    "spreading_own_anus",
+    "nipple_tweak",
+    "nipple_stimulation",
+    "using_vibrator",
+    "riding_dildo",
+    "object_insertion",
+    "anal_fingering",
+    "vaginal_object_insertion",
+    "anal_object_insertion",
+    "imminent_penetration",
+    "imminent_anal",
+    "imminent_vaginal",
+    "imminent_fellatio",
+    "handjob",
+    "footjob",
+    "mutual_masturbation",
+    "breast_suck",
+    "self_breast_suck",
+    "sucking_own_breast",
+    "pussy_focus",
+    "sex",
+    "69",
+}
+_FULL_NUDE = {"completely_nude", "nude"}
+_PARTIAL_NUDE = {"partially_nude", "topless", "bottomless", "topless_male", "topless_female"}
+_DRESS_RE = re.compile(r"(?:^|_)(?:dress|qipao|gown|china_dress|cheongsam)$|_dress$|sundress$")
+_STREET_FOOT_RE = re.compile(r"sneaker|loafer|(?:^|_)(?:shoes?|boots?)(?:_|$)|\bshoes\b|\bboots\b")
+_KEEP_FOOT_RE = re.compile(r"heel|pumps|barefoot|sandal|geta|zori")
+_BIKINI_RE = re.compile(r"bikini|swimsuit")
+
+
+def _has(tags: list[str], name: str) -> bool:
+    want = norm_tag(name)
+    return any(norm_tag(t) == want for t in tags)
+
+
+def _without(tags: list[str], names: set[str]) -> list[str]:
+    return [t for t in tags if norm_tag(t) not in names]
+
+
+def _unshift(tags: list[str], name: str) -> None:
+    if name and not _has(tags, name):
+        tags.insert(0, name)
+
+
+def _append(tags: list[str], name: str) -> None:
+    if name and not _has(tags, name):
+        tags.append(name)
+
+
+def _is_dress_tag(tag: str) -> bool:
+    k = norm_tag(tag)
+    return bool(k) and k not in _CLOTHED_ACCESS and bool(_DRESS_RE.search(k))
+
+
+def _is_skirt_tag(tag: str) -> bool:
+    k = norm_tag(tag)
+    return bool(k) and k not in _CLOTHED_ACCESS and k.endswith("skirt")
+
+
+def _street_foot(tag: str) -> bool:
+    k = norm_tag(tag)
+    return bool(_STREET_FOOT_RE.search(k)) and not _KEEP_FOOT_RE.search(k)
+
+
+def _is_street(tag: str) -> bool:
+    """A covering garment. Accessories and a costume's own pieces are not street clothes."""
+    k = norm_tag(tag)
+    if not k or keep_role_tag(tag) or k.startswith("naked_") or k in _CLOTHED_ACCESS:
+        return False
+    if _is_garment_blocking_nude(k):
+        return True
+    return bool(re.search(r"sneaker|loafer", k))
+
+
+def apply_tone_exposure(tags: list[str], bias: str, subject: str = "female") -> list[str]:
+    """Open or remove street clothes on a sex-visible act. A closed coat beats a late nude word."""
+    src = list(tags or [])
+    scope = current_outfit_scope()
+    if scope in ("nude", "action"):
+        return src
+    keys = {norm_tag(t) for t in src}
+    worn = "clothed_sex" in keys or "clothed_masturbation" in keys
+    if not worn and not any(k in _SEX_VISIBLE for k in keys):
+        return src
+    female = (subject or "female") != "male"
+
+    if worn:
+        out = _without(src, _FULL_NUDE | _PARTIAL_NUDE | {"breasts_out", "nipples", "pussy", "spread_pussy"})
+        _append(out, "clothes_lift")
+        _append(out, "panties_aside")
+        if "clothed_masturbation" in keys:
+            _append(out, "cameltoe")
+        return out
+
+    if current_costume_role():
+        out = [
+            t
+            for t in src
+            if keep_role_tag(t)
+            or norm_tag(t).startswith("naked_")
+            or norm_tag(t) in _CLOTHED_ACCESS
+            or not _is_garment_blocking_nude(t)
+        ]
+        out = _without(out, _FULL_NUDE)
+        _append(out, "clothing_aside")
+        if female:
+            _append(out, "nipples")
+            _append(out, "breasts_out")
+        return out
+
+    if scope in ("swimwear", "lingerie", "leisure"):
+        out = _without(src, _FULL_NUDE)
+        _append(out, "bikini_aside" if scope == "swimwear" else "clothing_aside")
+        return out
+
+    tone = (bias or "").strip().lower()
+    if tone in ("explicit", "sex", "toy-heavy"):
+        nude = True
+    elif tone in ("tease", "clothed", "foreplay", "pose-heavy"):
+        nude = False
+    elif any(_is_street(t) for t in src):
+        nude = random.random() < 0.5
+    else:
+        # Nothing to open. An empty wardrobe stays nude.
+        nude = True
+
+    if nude:
+        out = [
+            t
+            for t in src
+            if keep_role_tag(t)
+            or norm_tag(t).startswith("naked_")
+            or norm_tag(t) in _CLOTHED_ACCESS
+            or keep_scoped_tag(t)
+            or not (_is_garment_blocking_nude(t) or _street_foot(t))
+        ]
+        out = _without(out, _PARTIAL_NUDE | {"underwear_only"})
+        _unshift(out, "completely_nude")
+        if female:
+            _append(out, "nipples")
+            _append(out, "breasts_out")
+            _append(out, "pussy")
+        return out
+
+    has_dress = any(_is_dress_tag(t) for t in src)
+    has_skirt = any(_is_skirt_tag(t) for t in src)
+
+    def _keep_open(tag: str) -> bool:
+        k = norm_tag(tag)
+        if keep_role_tag(tag) or keep_scoped_tag(tag) or k.startswith("naked_"):
+            return True
+        if k in _CLOTHED_ACCESS:
+            return True
+        if _BIKINI_RE.search(k):
+            return True
+        if has_dress and _is_dress_tag(tag):
+            return True
+        if not has_dress and has_skirt and _is_skirt_tag(tag):
+            return True
+        if _street_foot(tag):
+            return False
+        if _is_garment_blocking_nude(tag):
+            return False
+        return True
+
+    out = [t for t in src if _keep_open(t)]
+    out = _without(out, _FULL_NUDE)
+    if has_dress:
+        _append(out, "dress_lift")
+    elif has_skirt:
+        _append(out, "skirt_lift")
+    else:
+        _append(out, "clothes_lift")
+    if any(_BIKINI_RE.search(norm_tag(t)) and "aside" not in norm_tag(t) for t in out):
+        _append(out, "bikini_aside")
+    _unshift(out, "partially_nude")
+    if female:
+        _append(out, "breasts_out")
+        _append(out, "nipples")
+        _append(out, "no_panties")
+    return out
 
 
 _SCOPE_COLORS = [
@@ -1914,10 +2135,12 @@ def act_block_negatives(tags: list[str]) -> list[str]:
         extra += ["grabbing_own_breast", "grabbing_own_ass", "hands_on_own_breasts", "self_breast_suck"]
     if not (keys & {"bound_wrists", "bound_arms", "bondage", "restrained"}):
         extra += ["bound_wrists", "bondage"]
+    asked_mirror = keep_mirrors() or any(_MIRROR_TAG_RE.match(k) for k in keys)
+    if not asked_mirror:
+        extra += ["mirror", "looking_at_mirror", "mirror_reflection"]
+    if not any(_WATERISH_RE.search(k) or k == "water_reflection" for k in keys):
+        extra.append("reflection")
     extra += [
-        "mirror",
-        "looking_at_mirror",
-        "mirror_reflection",
         "overexposed",
         "underexposed",
         "blurry",

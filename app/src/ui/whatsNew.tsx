@@ -7,11 +7,12 @@ import { Sheet } from './say';
 import { Button, T } from './parts';
 
 /** What changed in this version, shown once after an update. A new number here shows it again. */
-export const NEWS = { id: 11, title: 'Forge Heart 1.3.7', lines: [
-  'Civitai’s pictures show again in Forge Heart on your PC, and they load faster here.',
-  'Look for new models with the button at the top, or pull the list down.',
-  'A button brings you back to the top of a long list.',
-  'Paid models say so before you download, and each model has a link to its page on Civitai.',
+export const NEWS = { id: 18, title: 'Forge Heart 1.3.15', lines: [
+  'The time left is right from the first steps, and a picture says when it’s finishing.',
+  'Pictures are as sharp as your screen can show, while they’re made and after.',
+  'Sizes are drawn as shapes, and each LoRA in your prompt has its picture and its weight.',
+  'If you had 1.3.10: the app lock, Civitai on the phone, the space page and the notice when pictures are done are back.',
+  'In the PC app, Ctrl K finds anything, and ? lists every key.',
 ] };
 
 export function WhatsNew() {

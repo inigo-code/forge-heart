@@ -72,3 +72,16 @@ def test_a_damaged_picture_is_sent_as_it_is(tmp_path, models):
 def test_a_missing_picture_is_not_called_damaged(tmp_path, models):
     with pytest.raises(FileNotFoundError):
         models[0].thumb(tmp_path / "gone.png", 480)
+
+
+def test_one_shown_large_is_as_wide_as_asked_and_keeps_its_detail(models, tmp_path):
+    """The usual sizes are for small tiles. A picture that fills a screen comes at that screen's own width, shrunk only once."""
+    l = models[0]
+    big = tmp_path / "big.png"
+    Image.effect_noise((2048, 2688), 90).convert("RGB").save(big)
+    with Image.open(l.thumb(big, 1013, True)) as im:
+        assert im.size == (1013, 1330)
+    with Image.open(l.thumb(big, 1013)) as im:
+        assert im.width == 960
+    with Image.open(l.thumb(big, 99999, True)) as im:
+        assert im.size == (2048, 2688)  # never larger than it is

@@ -16,7 +16,13 @@ import { NOUNS, list, pretty } from './words';
 export function open(p: Prompter, label: string) {
   const f = p.fields[label];
   if (!f) return;
-  choose({ title: label.replace(/^NSFW (.)/, (_, x: string) => x.toUpperCase()), noun: NOUNS[label] ?? 'these', remember: `inigo:${label}`, custom: f.custom, choices: list(f), value: p.value(label) as string, onPick: (v) => p.set({ [label]: v }) });
+  const base = { title: label.replace(/^NSFW (.)/, (_, x: string) => x.toUpperCase()), noun: NOUNS[label] ?? 'these', remember: `inigo:${label}`, custom: f.custom, choices: list(f) };
+  if (f.multi) {
+    const value = p.value(label);
+    choose({ ...base, multi: true, value: Array.isArray(value) ? (value as (string | number)[]) : [], onPick: (v) => p.set({ [label]: v }) });
+    return;
+  }
+  choose({ ...base, value: p.value(label) as string, onPick: (v) => p.set({ [label]: v }) });
 }
 
 /** Two lists side by side, as the desktop has them. */

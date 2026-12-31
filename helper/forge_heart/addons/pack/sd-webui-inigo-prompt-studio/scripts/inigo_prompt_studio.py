@@ -1,6 +1,7 @@
 """Inigo Prompt — keeps the Forge prompt box and adds a scene after BREAK."""
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -28,7 +29,7 @@ from lib.addin import (  # noqa: E402
     split_keeping_atoms,
     user_part as _user_part,
 )
-from lib import ages  # noqa: E402
+from lib import ages, together  # noqa: E402
 from lib.autogen import LAST_QA, LAST_ROLL, load_characters  # noqa: E402
 from lib.batch_prompts import (  # noqa: E402
     align_hr_batch,
@@ -61,6 +62,7 @@ from lib.autogen import (  # noqa: E402
     bdsm_choices,
     build_prompt,
     character_choices,
+    cast_character_choices,
     expression_choices,
     fluids_choices,
     framing_choices,
@@ -166,6 +168,10 @@ UI_KEYS = [
     "story_scenes",
     "story_genre",
     "costume_role",
+    "partner",
+    "cast",
+    "body_proportions",
+    "together",
 ]
 
 LAST = {
@@ -326,11 +332,12 @@ def _verbatim_or_walled(text: str, mode: str, safety: bool) -> str:
 
 
 def _join(user: str, chunk: str, mode: str = "sfw", safety: bool = True, outfit_scope: str = "") -> str:
-    # The user's words stay in front, byte for byte, unless a safety wall
-    # removes a tag. Cohere already ran on the generated scene alone inside
-    # build_prompt. Running it again on user+scene was reordering their
-    # prefix, dropping their tags, and turning "(Dutch tilt:1.6)" into a
-    # dutch_angle rewrite of the scene.
+    # One person: the user's words stay in front, byte for byte, unless a
+    # safety wall removes a tag. Two people: append_scene puts their names
+    # ahead of that prefix and drops body words the prefix already used.
+    # Cohere already ran on the generated scene alone inside build_prompt.
+    # Running it again on user+scene was reordering their prefix, dropping
+    # their tags, and turning "(Dutch tilt:1.6)" into a dutch_angle rewrite.
     prev_scope = current_outfit_scope()
     if outfit_scope:
         set_outfit_scope(outfit_scope)
@@ -400,6 +407,10 @@ def _make(
     # (nightclub, sitting, holding_phone, cowboy) froze mediocre recipes,
     # and Story scenes overwrote pose/framing with arcade/gym leftover.
     glam = scope in ("swimwear", "lingerie", "action", "nude") or scenario_label == "suggestive"
+    # A couple is two clear adults. Beside anyone else named in the prompt, they are friends.
+    company = str(cfg.get("together") or "Friends")
+    if together.asked(company) == "couple" and not ages.couple(cfg, people, own or ""):
+        company = "Friends"
     roll = lambda who: build_prompt(  # noqa: E731
         subject=cfg.get("subject") or "female",
         mode=cfg.get("mode") or "sfw",
@@ -434,6 +445,10 @@ def _make(
         story_scenes=False if glam else _flag(cfg.get("story_scenes"), True),
         story_genre=str(cfg.get("story_genre") or "any"),
         costume_role=str(cfg.get("costume_role") or ""),
+        partner_label=str(cfg.get("partner") or "(none)"),
+        cast_labels=cfg.get("cast") if cfg.get("cast") is not None else [],
+        body_proportions=_flag(cfg.get("body_proportions"), True),
+        together_label=company,
         **pins,
     )
     chunk_pos, chunk_neg = ages.scene(roll, {**cfg, "outfit_scope": scope}, people, LAST_ROLL, pins, own or "")
@@ -590,19 +605,15 @@ def _on_app_started(demo, app):
         "Vary": "Origin",
     }
 
+    def _own_page(origin: str) -> bool:
+        """Only pages on this computer may read or add to the prompt history."""
+        return bool(re.fullmatch(r"https?://(127\.0\.0\.1|localhost|\[::1\])(:\d+)?", origin.lower()))
+
     def _cors(req: Request | None = None) -> dict:
         origin = ""
         if req is not None:
             origin = str(req.headers.get("origin") or "")
-        o = origin.lower()
-        ok = (
-            o.startswith("http://127.0.0.1")
-            or o.startswith("http://localhost")
-            or o.startswith("https://localhost")
-            or "netlify.app" in o
-            or "netlify.com" in o
-        )
-        if ok and origin:
+        if origin and _own_page(origin):
             return {**_CORS, "Access-Control-Allow-Origin": origin}
         return {}
 
@@ -623,6 +634,9 @@ def _on_app_started(demo, app):
 
     @app.post("/inigo/history")
     async def _history_post(req: Request):
+        origin = str(req.headers.get("origin") or "")
+        if origin and not _own_page(origin):
+            return JSONResponse({"ok": False}, status_code=403)
         try:
             body = await req.json()
         except Exception:
@@ -710,6 +724,28 @@ class Script(scripts.Script):
             with gr.Row():
                 character = _dd(character_choices("female"), "(random)", "Character", f"inigo_character_{tab}")
                 setting = _dd(setting_choices(), "(random)", "Place", f"inigo_setting_{tab}")
+            with gr.Row():
+                partner = _dd(
+                    cast_character_choices(),
+                    "(none)",
+                    "Second character",
+                    f"inigo_partner_{tab}",
+                )
+                cast = _dd(
+                    cast_character_choices(),
+                    [],
+                    "Also in the scene",
+                    f"inigo_cast_{tab}",
+                    multiselect=True,
+                )
+                together_pick = _dd(
+                    together.CHOICES,
+                    "Friends",
+                    "Together",
+                    f"inigo_together_{tab}",
+                    allow_custom_value=False,
+                    info="In an everyday scene. A couple is two adults, of any pairing.",
+                )
             with gr.Row():
                 subject = gr.Radio(
                     ["female", "male"],
@@ -824,6 +860,12 @@ class Script(scripts.Script):
                         info="Tightens quality, framing, and light on the generated scene.",
                         elem_id=f"inigo_perfect_{tab}",
                     )
+                body_proportions = gr.Checkbox(
+                    value=True,
+                    label="Body proportions",
+                    info="Breast size, build, hips, thighs, and belly from the character.",
+                    elem_id=f"inigo_body_{tab}",
+                )
                 with gr.Row():
                     nsfw_bias = _dd(
                         nsfw_bias_choices(),
@@ -965,6 +1007,10 @@ class Script(scripts.Script):
             story_scenes,
             story_genre,
             costume_role,
+            partner,
+            cast,
+            body_proportions,
+            together_pick,
         ]
 
     def before_process(self, p, *args):

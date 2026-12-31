@@ -44,7 +44,7 @@ export function Corner() {
     : problem ? { title: problem[0], text: problem[1], icon: 'warning', src: null }
       : done ? { title: `${many(made.length, 'picture')} made`, text: `Took ${took(spent)}`, icon: 'image', src: fileUrl(done.key, 240) }
         : last?.state === 'stopped' ? { title: 'Stopped', text: 'Nothing was kept from this one.', icon: 'stop-circle', src: null }
-          : starting ? { title: 'Forge is starting', text: from ? `Started from ${from}` : 'It takes about half a minute', icon: 'desktop-tower', src: null }
+          : starting ? { title: 'Forge is starting', text: from ? `Started from ${from}` : 'It takes about a minute', icon: 'desktop-tower', src: null }
             : forge.state === 'on' ? { title: 'Forge is on', text: from ? `Ready for ${from}` : 'Ready for a picture', icon: 'desktop-tower', src: null }
               : { title: 'Forge is off', text: forge.failed ? 'It closed while starting. Open the app to try again.' : 'Nothing is being made', icon: 'desktop-tower', src: null };
   const shown = !!(live || done) && !problem;

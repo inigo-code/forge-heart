@@ -60,6 +60,25 @@ def test_a_folder_is_read_again_only_when_it_changed(shelf, monkeypatch):
     assert [x[1][-5:] for x in l._found("txt2img")] == ["2.png"]
 
 
+def test_a_png_and_its_jpg_count_as_one_picture(shelf):
+    l, out = shelf
+    picture(out / "00001-1.png", 1000, "a red fox by the sea")
+    jpg = out / "00001-1.jpg"
+    Image.new("RGB", (8, 8)).save(jpg)
+    os.utime(jpg, (1001, 1001))
+    picture(out / "00002-2.png", 1002, "a cliff")
+    items = l.gallery("txt2img", None, 60)["items"]
+    assert [i["name"] for i in items] == ["00002-2.png", "00001-1.png"]
+    assert l.tally("txt2img")["folders"]["txt2img"] == 2
+    assert "fox" in l._text(1000, str((out / "00001-1.png").resolve()))
+    bare = out / "00003-3.jpg"
+    Image.new("RGB", (8, 8)).save(bare)
+    note = PngImagePlugin.PngInfo()
+    note.add_text("parameters", "only on the png\nSteps: 4")
+    Image.new("RGB", (8, 8)).save(out / "00003-3.png", pnginfo=note)
+    assert "only on the png" in lib.read_saved_text(bare)
+
+
 def test_the_search_finds_words_and_pages_on(shelf):
     l, out = shelf
     for n in range(150):
@@ -122,3 +141,14 @@ def test_the_queue_is_sent_only_when_it_changed_and_files_go_together(shelf, mon
     gone = web.post("/fh/files/remove", json={"keys": [*keys, outside]}).json()["gone"]
     assert set(keys) <= set(gone) and (tmp_path / "private" / "x.png").exists() and not a.exists()
     assert jobs.jobs[0]["images"] == [] and l.favourites.paths == {}
+
+
+def test_deleting_a_picture_takes_its_lighter_copy_too(shelf, monkeypatch):
+    l, out = shelf
+    out.mkdir(parents=True, exist_ok=True)
+    gone = []
+    monkeypatch.setattr(lib, "send2trash", lambda p: (gone.append(os.path.basename(p)), os.unlink(p)))
+    for name in ("1.png", "1.jpg", "2.png"):
+        Image.new("RGB", (8, 8)).save(out / name)
+    assert [p.name for p in l.recycle([out / "1.png", out / "1.jpg"])] == ["1.png", "1.jpg"]
+    assert gone == ["1.png", "1.jpg"] and [p.name for p in out.iterdir()] == ["2.png"]

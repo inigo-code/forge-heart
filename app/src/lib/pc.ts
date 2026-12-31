@@ -131,6 +131,8 @@ export function onPc(path: string): Remote {
   return now;
 }
 export const pictureOf = (id: string, w?: number) => onPc(`/fh/file/${id}${w ? `?w=${w}` : ''}`);
+/** One shown large, as wide as it stands on this screen in its own dots, so it isn't shrunk twice. A PC on an older version sends its nearest size. */
+export const sharpOf = (id: string, dots: number) => onPc(`/fh/file/${id}?w=${Math.round(dots)}&exact=1`);
 /** A picture that was sent to the PC, from here or elsewhere. */
 export const uploadOf = (name: string, w?: number) => onPc(`/fh/upload/${name}${w ? `?w=${w}` : ''}`);
 export const previewOf = (kind: 'loras' | 'checkpoints' | 'embeddings', name: string, w = 480) => onPc(`/fh/models/${kind}/preview?name=${encodeURIComponent(name)}&w=${w}`);
