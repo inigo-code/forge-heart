@@ -11,5 +11,7 @@ export function Said({ text }: { text: string }) {
     e.clipboardData.setData('text/plain', part.textContent ?? '');
     e.preventDefault();
   };
-  return <p className="sel told" onCopy={copy}>{pieces(text).map((p) => (p.lora ? <span key={p.at} className="lora" data-raw={p.text}>{plain(p.lora.name)} {num(p.lora.weight)}</span> : p.text))}</p>;
+  return <p className="sel told" onCopy={copy}><Told text={text} /></p>;
 }
+/** The same words where they can't be copied, such as inside a button. */
+export const Told = ({ text }: { text: string }) => pieces(text).map((p) => (p.lora ? <span key={p.at} className="lora" data-raw={p.text}>{plain(p.lora.name)} {num(p.lora.weight)}</span> : p.text));

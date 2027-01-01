@@ -7,6 +7,7 @@ import type { Tab } from '@/lib/types';
 import { ago } from '@/lib/words';
 
 import { B, Find, IB, Miss, Wait } from '~/ui/parts';
+import { Told } from '~/ui/said';
 import { Dialog, say, tell, tellProblem } from '~/ui/say';
 
 /** The prompts used last, here and on the phone. */
@@ -30,7 +31,7 @@ export function Recent({ tab, onClose }: { tab: Tab; onClose: () => void }) {
           : !shown.length ? <Miss title={words.length ? 'No prompts with those words' : 'No prompts yet'} text={words.length ? 'Try fewer letters, or another word.' : 'Each prompt you make a picture with is kept here, so you can use it again.'} />
             : shown.map((p) => (
               <div key={p.id}>
-                <button type="button" onClick={() => use(p)} title="Put it on Make"><span className="three-lines">{p.prompt}</span><small className="cut">{p.negative ? `${ago(p.at)}. Negative: ${p.negative.replace(/\s+/g, ' ')}` : ago(p.at)}</small></button>
+                <button type="button" onClick={() => use(p)} title="Put it on Make"><span className="three-lines told"><Told text={p.prompt} /></span><small className="cut">{p.negative ? `${ago(p.at)}. Negative: ${p.negative.replace(/\s+/g, ' ')}` : ago(p.at)}</small></button>
                 <IB icon="x" size={16} label="Take out of this list" onClick={() => void forgetPrompts(p.id).catch(tellProblem)} />
               </div>))}
       </div>

@@ -46,6 +46,8 @@ export async function generate(): Promise<void> {
   finishTyping();
   const why = missing();
   if (why) return tell(why);
+  if (link.get().state === 'off') return tell('Forge Heart isn’t answering. Close this window and open it again.');
+  if (link.get().status?.forge.state === 'stopping') return tell('Forge is stopping. Press Generate again in a moment.');
   if (!forgeOn(link.get()) || !schemas.get().txt2img) {
     if (link.get().status?.forge.state === 'off' && !(await power('start'))) return;
     return ui.set({ pending: true });

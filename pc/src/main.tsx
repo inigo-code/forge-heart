@@ -70,6 +70,9 @@ function Keeper() {
   useEffect(() => { if (on) void readSchemas().then(() => readPreset(true)).catch(() => {}); }, [on, boot]);
   useEffect(() => { if (pending && on && ready) { ui.set({ pending: false }); void generate(); } }, [pending, on, ready]);
   useEffect(() => { if (failed) ui.set({ pending: false }); }, [failed]);
+  // Stopped while a picture waited for it: nothing is coming any more.
+  const gone = link.useValue((l) => l.status?.forge.state === 'off' || l.status?.forge.state === 'stopping');
+  useEffect(() => { if (gone) ui.set({ pending: false }); }, [gone]);
   const out = link.useValue((l) => (newer(l.status?.latest, l.status?.version) ? l.status!.latest! : ''));
   useEffect(() => { if (out && prefs.get().heardOf !== out) { prefs.set({ heardOf: out }); tell(`Forge Heart ${out} is out`, 'See it', () => ui.set({ view: 'forge', pane: 'about', own: null })); } }, [out]);
   // The helper was started anew, and its key with it.

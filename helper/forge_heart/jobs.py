@@ -21,7 +21,6 @@ from .downloads import Trouble
 from .forge import Forge
 from .library import read_infotext
 from .pictures import Gone, Pictures
-from .previews import Previews
 from .store import Store, no_room, read_json, try_json
 
 KEEP = 60
@@ -126,7 +125,6 @@ class Jobs:
         self.unsaved = False
         self.room = lambda: True  # whether the drives can take another picture
         self.run_id, self.changes = secrets.token_hex(3), 0
-        self._previews: Previews | None = None
         self.pace = Pace()
 
     @property
@@ -270,48 +268,7 @@ class Jobs:
     AGAIN, SOON = 10, 2  # seconds until a full drive, or a Forge that is off, is looked at again
     held = False  # while the speed check has Forge to itself, new ones wait
 
-    def preview_folder(self) -> Path | None:
-        """Where Forge keeps TAESD decoders, when Forge's folder is known."""
-        settings = getattr(self.store, "settings", None)
-        raw = settings.get("forge_dir") if isinstance(settings, dict) else None
-        if raw is None:
-            raw = getattr(self.store, "forge_dir", None)
-            if raw == Path("."):
-                raw = None
-        return Path(raw) / "models" / "VAE-taesd" if raw else None
-
-    def previews(self, folder: Path) -> Previews:
-        if self._previews is None or self._previews.folder != folder:
-            self._previews = Previews(folder)
-        return self._previews
-
-    async def prepare_preview(self, payload: dict) -> dict:
-        """Asks for the sharper TAESD preview when its decoders are ready, keeping RGB otherwise."""
-        settings = payload.get("override_settings")
-        if isinstance(settings, dict) and "show_progress_type" in settings:
-            return payload
-        folder = self.preview_folder()
-        if folder is None:
-            return payload
-        try:
-            if not await self.previews(folder).ok():
-                return payload
-        except Exception:
-            logging.getLogger("forge_heart").exception("Could not prepare TAESD previews")
-            return payload
-        return {**payload, "override_settings": {**(settings if isinstance(settings, dict) else {}), "show_progress_type": "TAESD"}}
-
-    async def warm_previews(self):
-        folder = self.preview_folder()
-        if folder is not None:
-            try:
-                await self.previews(folder).ok()
-            except Exception:
-                logging.getLogger("forge_heart").exception("Could not prepare TAESD previews")
-
     async def run(self):
-        if self.preview_folder() is not None:
-            self._warming = asyncio.create_task(self.warm_previews())
         while True:
             job = next((j for j in self.jobs if j["state"] == "queued"), None)
             if job is None or self.held:
@@ -353,7 +310,6 @@ class Jobs:
                 body = await self.post("extra-single-image", payload)
                 images, info = [body["image"]], {}
             else:
-                payload = await self.prepare_preview(payload)
                 for a in self.addons:
                     if after := await a.before_job(payload):
                         undo.append(after)

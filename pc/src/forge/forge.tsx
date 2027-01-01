@@ -62,7 +62,7 @@ export function ForgeView() {
     <>
       <div className="side1"><div className="scroll">
         <h1>{on ? 'Forge is on' : state === 'starting' ? 'Forge is starting' : state === 'stopping' ? 'Forge is stopping' : 'Forge is off'}</h1>
-        <small style={{ fontSize: 14.5, marginTop: 4 }}>{on ? (forge?.since ? `Running for ${long(Date.now() / 1000 - forge.since)}` : 'Running') : state === 'starting' ? (forge?.seconds ? `${took(forge.seconds)} so far` : 'It takes about a minute') : state === 'off' && forge?.failed ? 'It closed while starting. Try once more, or repair it below.' : 'Start it to make pictures'}</small>
+        <small style={{ fontSize: 14.5, marginTop: 4 }}>{on ? (forge?.since ? `Running for ${long(Date.now() / 1000 - forge.since)}` : 'Running') : state === 'starting' ? (forge?.seconds ? `${took(forge.seconds)} so far` : 'It takes about a minute') : state === 'off' && forge?.failed ? 'It closed while starting. Try once more, or repair it below.' : state === 'stopping' ? 'This takes a few seconds' : 'Start it to make pictures'}</small>
         {on && mem?.gpu ? <Gauge name="Graphics memory" {...mem.gpu} /> : null}{on && mem ? <Gauge name="Memory" {...mem.ram} /> : null}
         <div className="q2" style={{ margin: '20px 0 14px' }}>
           {on ? <><B q busy={busy} onClick={() => { setBusy(true); ask('/fh/ask/unload', { method: 'POST', timeout: 60000 }).then(() => tell('The model is out of memory. It loads again with the next picture.')).catch(tellProblem).finally(() => setBusy(false)); }}>Free memory</B><B q disabled={tuning} onClick={() => void restart()}>Restart</B><B q disabled={tuning} onClick={askToStop}>Stop Forge</B></>

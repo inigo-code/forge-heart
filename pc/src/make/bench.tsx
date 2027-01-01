@@ -49,7 +49,7 @@ function Cells({ tab }: { tab: Tab }) {
   const by = Number(make.useValue((m) => m.img2img.core.scale_by ?? 0)), lists = schemas.useValue((x) => x[tab]?.lists), a = useCore(tab, 'sampler_name'), b = useCore(tab, 'scheduler');
   const of = (names?: string[]) => ({ choices: (names ?? []).map((n): Choice => [n, n]) });
   return (
-    <div className="cells">
+    <div className={`cells ${tab === 'img2img' ? 'x7' : ''}`}>
       {tab === 'img2img' ? <Cell name="Denoising" value={much}><One tab={tab} name="denoising_strength" /></Cell> : null}
       <Cell name="Size" value={tab === 'img2img' && by ? `${num(by)} times` : `${width} × ${height}`}><Size tab={tab} /></Cell>
       <Cell name="Steps" value={steps}><One tab={tab} name="steps" /></Cell>

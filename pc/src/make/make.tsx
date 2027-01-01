@@ -52,7 +52,7 @@ export function MakeView() {
         {ready ? (
           <>
             <Seg words label="What to make" items={PAGES} value={page} set={(p) => { make.set({ page: p }); ui.set({ panel: [], ...(p === 'text' ? {} : { paint: true }) }); }} />
-            {page === 'text' ? <Prompts tab="txt2img" /> : page === 'image' ? <ImageLeft /> : <UpscaleLeft />}
+            <div className="mid">{page === 'text' ? <Prompts tab="txt2img" /> : page === 'image' ? <ImageLeft /> : <UpscaleLeft />}</div>
             <Foot />
           </>
         ) : <div className="grow" style={{ display: 'grid', placeItems: 'center' }}>{on && !problem ? <Wait text="Reading Forge’s controls" /> : problem && on ? <Miss title="Forge’s controls didn’t arrive" text="It may still be busy starting."><B q onClick={() => void readSchemas(true)}>Try again</B></Miss> : <div style={{ display: 'grid', justifyItems: 'center', gap: 18 }}><p className="mute" style={{ maxWidth: '36ch', textAlign: 'center', textWrap: 'balance' }}>The controls appear here once Forge has started for the first time.</p>{shown ? <Starter /> : null}</div>}</div>}
@@ -70,11 +70,14 @@ export function MakeView() {
 }
 
 function Foot() {
-  const page = make.useValue((m) => m.page), up = make.useValue((m) => m.upscale.pictures.length), given = make.useValue((m) => m.pictures.length), on = link.useValue(forgeOn), state = link.useValue((l) => l.status?.forge.state), going = jobs.useValue((j) => j.list.some(busy)), pending = ui.useValue((u) => u.pending);
+  const page = make.useValue((m) => m.page), up = make.useValue((m) => m.upscale.pictures.length), given = make.useValue((m) => m.pictures.length), on = link.useValue(forgeOn), there = link.useValue((l) => l.state !== 'off'), state = link.useValue((l) => l.status?.forge.state), going = jobs.useValue((j) => j.list.some(busy)), pending = ui.useValue((u) => u.pending);
   const [from, setFrom] = useState<DOMRect | null>(null), box = useRef<HTMLDivElement>(null);
   const tab: Tab = page === 'image' ? 'img2img' : 'txt2img', n = Number(useCore(tab, 'n_iter').value ?? 1), each = Number(useCore(tab, 'batch_size').value ?? 1);
-  const words = page === 'upscale' ? (up > 1 ? `Upscale ${many(up, 'picture')}` : 'Upscale') : page === 'image' && given > 1 ? `Redraw ${many(given, 'picture')}` : 'Generate';
-  const waits = pending || state === 'starting';
+  const all = page === 'upscale' ? up : page === 'image' ? given : 0, words = page === 'upscale' ? 'Upscale' : all > 1 ? 'Redraw' : 'Generate';
+  const queues = on && going && page !== 'upscale', waits = pending || state === 'starting', shut = !there || state === undefined || state === 'stopping';
+  // One short line says what it does. What has to happen first stands under it, so neither ever runs out of room.
+  const what = pending ? 'Waiting' : queues ? 'Add to the queue' : words;
+  const first = pending ? 'Press to cancel' : on ? (all > 1 ? many(all, 'picture') : null) : !there ? 'Forge Heart isn’t answering' : state === 'stopping' ? 'Forge is stopping' : waits ? 'Once Forge is ready' : state === 'off' ? 'Starts Forge first' : null;
   return (
     <div className="go2" ref={box}>
       {page === 'upscale' ? null : (
@@ -84,8 +87,8 @@ function Foot() {
           <button type="button" aria-label="More pictures" onClick={() => setCore(tab, { n_iter: n + 1 })}><I n="plus" f="bold" /></button>
         </div>
       )}
-      <button type="button" className={`big ${waits ? '' : 'heat'}`} disabled={state === undefined} onClick={(e) => { if (pending) return ui.set({ pending: false }); if (e.detail) sparks(e.clientX, e.clientY); void generate(); }}>
-        {waits ? <Spin /> : null}{pending ? 'Starts when Forge is ready' : on ? (going && page !== 'upscale' ? 'Add to the queue' : words) : waits ? `${words} when it’s ready` : `Start Forge and ${words[0]!.toLowerCase()}${words.slice(1)}`}{waits || (on && going && page !== 'upscale') ? null : <em>Ctrl Enter</em>}
+      <button type="button" className={`big ${waits ? '' : 'heat'}`} disabled={shut} onClick={(e) => { if (pending) return ui.set({ pending: false }); if (e.detail) sparks(e.clientX, e.clientY); void generate(); }}>
+        {waits ? <Spin /> : null}<span><b className="cut">{what}</b>{first ? <small className="cut">{first}</small> : null}</span>{waits || shut ? null : <em className={what.length > 10 ? 'far' : ''}>Ctrl Enter</em>}
       </button>
       {from ? <Pop from={from} width={330} onClose={() => setFrom(null)} label="How many pictures"><Counts tab={tab} /></Pop> : null}
     </div>

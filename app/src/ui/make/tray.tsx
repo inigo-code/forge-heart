@@ -40,7 +40,7 @@ export function Tray({ tab }: { tab: Tab }) {
             <View style={{ flexDirection: 'row' }}>
               {row.map((x, k) => (
                 <Press key={x.id} onPress={() => { tick(); setOpen(open === x.id ? null : x.id); }} accessibilityLabel={`${x.name}: ${x.value}`} accessibilityState={{ expanded: open === x.id }}
-                  style={[s.cell, k > 0 && { borderLeftWidth: 1, borderLeftColor: c.line, paddingLeft: 14 }]}>
+                  style={[s.cell, k === 0 && { flex: 1.25 }, k > 0 && { borderLeftWidth: 1, borderLeftColor: c.line, paddingLeft: 14 }]}>
                   <T v="small" color={open === x.id ? c.act : c.mute} numberOfLines={1}>{x.name}</T>
                   <T v="value" color={open === x.id ? c.act : c.ink} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{x.value}</T>
                   {open === x.id ? <View style={[s.under, { left: k ? 14 : 0, overflow: 'hidden' }]}><Temper /></View> : null}

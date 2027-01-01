@@ -142,10 +142,10 @@ export default function PromptEditor() {
           <IconButton icon="asterisk" label="Add a wildcard" onPress={addWildcard} />
           <View style={[s.weight, { borderLeftColor: c.line }]}>
             <IconButton icon="minus" label="Matters less" onPress={() => weight(-0.1)} />
-            <T v="strong" accessibilityLabel={`Weight ${weightAt(text, sel.start)}`} style={{ minWidth: 34, textAlign: 'center' }}>{weightAt(text, sel.start)}</T>
+            <T v="strong" accessibilityLabel={`Weight ${weightAt(text, sel.start)}`} style={{ minWidth: 30, textAlign: 'center' }}>{weightAt(text, sel.start)}</T>
             <IconButton icon="plus" label="Matters more" onPress={() => weight(0.1)} />
           </View>
-          {n ? <T v="small" numberOfLines={1} color={n.count > n.of ? c.bad : c.mute} style={{ marginLeft: 'auto', paddingRight: 12 }}>{`${n.count} of ${n.of}`}</T> : null}
+          {n ? <T v="small" numberOfLines={1} color={n.count > n.of ? c.bad : c.mute} adjustsFontSizeToFit minimumFontScale={0.8} style={{ flex: 1, minWidth: 0, textAlign: 'right', paddingLeft: 4, paddingRight: 8 }}>{`${n.count} of ${n.of}`}</T> : null}
         </View>
       </KeyboardAvoidingView>
     </Page>
@@ -166,6 +166,6 @@ function HintRow({ h, word, onPress }: { h: Hint; word: string; onPress: () => v
 }
 const s = StyleSheet.create({
   hint: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 47, paddingHorizontal: GUTTER, borderTopWidth: 1 },
-  tools: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingTop: 3, borderTopWidth: 1 },
-  weight: { flexDirection: 'row', alignItems: 'center', borderLeftWidth: 1, marginLeft: 4, paddingLeft: 4 },
+  tools: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6, paddingTop: 3, borderTopWidth: 1 },
+  weight: { flexDirection: 'row', alignItems: 'center', borderLeftWidth: 1, marginLeft: 2, paddingLeft: 2 },
 });

@@ -178,7 +178,7 @@ function Details({ p, open }: { p: Shot; open: () => void }) {
   const [a, setA] = useState<About | null>(known.get(p.key) ?? null), fav = stars.useValue((s) => isFav(p, s));
   useEffect(() => { if (a) return; let live = true; ask<About>(`/fh/file/${p.key}?info`).then((r) => { learn(p.key, r); if (live) setA(r); }).catch(() => {}); return () => void (live = false); }, [a, p.key]);
   const info = a?.info ? readInfo(a.info) : null, v = info?.values ?? {}, when = new Date(p.at * 1000), seen: Seen = { ...p, info: a?.info };
-  const facts: [string, string | null | undefined][] = [['Made', `${dayName(p.at)} at ${when.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`], ['Size', a ? `${a.width} × ${a.height}` : null], ['Model', v.Model && plain(v.Model)], ['Settings', [v.Steps && `${v.Steps} steps`, v.Sampler, v['CFG scale'] && `CFG ${v['CFG scale']}`].filter(Boolean).join(', ')], ['Hires. fix', v['Hires upscale'] && `${v['Hires upscale']} times, ${v['Hires upscaler'] ?? ''}`], ['Seed', v.Seed], ['Time taken', a?.took ? took(a.took) : null], ['Negative', info?.negative]];
+  const facts: [string, string | null | undefined][] = [['Made', `${dayName(p.at)} at ${when.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`], ['Size', a ? `${a.width} × ${a.height}` : null], ['Model', v.Model && plain(v.Model)], ['Settings', [v.Steps && `${v.Steps} steps`, v.Sampler, v['CFG scale'] && `CFG\u00a0${v['CFG scale']}`].filter(Boolean).join(', ')], ['Hires. fix', v['Hires upscale'] && `${v['Hires upscale']} times, ${v['Hires upscaler'] ?? ''}`], ['Seed', v.Seed], ['Time taken', a?.took ? took(a.took) : null], ['Negative', info?.negative]];
   return (
     <aside className="det">
       <div className="scroll">

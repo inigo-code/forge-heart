@@ -22,7 +22,7 @@ export function Prompt({ text, lines, empty, large }: { text: string; lines?: nu
   if (!text.trim()) return <T v={v} color={c.mute}>{empty}</T>;
   return (
     <T v={v} numberOfLines={lines}>
-      {pieces(text).map((p) => (p.lora ? <T key={p.at} v={v} color={c.act} style={{ fontFamily: 'Archivo-Medium', backgroundColor: c.mark }}>{`\u00a0${plain(p.lora.name).replace(/ /g, '\u00a0')}\u00a0${num(p.lora.weight)}\u00a0`}</T> : p.text))}
+      {pieces(text).map((p) => (p.lora ? <T key={p.at} v={v} color={c.act} style={{ fontFamily: 'Archivo-Medium', backgroundColor: c.mark }}>{`\u00a0${p.lora.name.length > 28 ? plain(p.lora.name) : plain(p.lora.name).replace(/ /g, '\u00a0')}\u00a0${num(p.lora.weight)}\u00a0`}</T> : p.text))}
     </T>
   );
 }

@@ -10,13 +10,14 @@ import { store } from '@/lib/store';
 import type { Card, Choice } from '@/lib/types';
 import { dayName, num, plain, size } from '@/lib/words';
 
-import { power, show, useModel } from './acts';
+import { show, useModel } from './acts';
 import { Civitai } from './civitai';
 import { Block, Numbered } from './ui/fields';
 import { Img, cardUrl } from './ui/files';
 import { Mark, useLight } from './ui/glow';
 import { B, Chips, Find, I, IB, Miss, Seg, ToTop, Wait } from './ui/parts';
 import { Pick } from './ui/pick';
+import { Starter } from './ui/starter';
 import { say, tell, tellProblem } from './ui/say';
 
 const KINDS: [string, Kind | 'civitai'][] = [['LoRAs', 'loras'], ['Checkpoints', 'checkpoints'], ['Embeddings', 'embeddings'], ['Civitai', 'civitai']], NOUN: Record<Kind, string> = { loras: 'LoRAs', checkpoints: 'checkpoints', embeddings: 'embeddings' };
@@ -52,7 +53,7 @@ function Shelf({ kind, head }: { kind: Kind; head: React.ReactNode }) {
   return (
     <>
       <div className="pane">
-        <div className="hdr">{head}<span className="grow" /><Find value={q} set={setQ} placeholder={`Search ${cards?.length.toLocaleString('en') ?? ''} ${NOUN[kind]}`.replace('  ', ' ')} style={{ width: 270 }} />
+        <div className="hdr two four">{head}<span className="grow" /><Find value={q} set={setQ} placeholder={`Search ${cards?.length.toLocaleString('en') ?? ''} ${NOUN[kind]}`.replace('  ', ' ')} style={{ width: 270 }} />
           <div style={{ width: 150 }}><Pick label="Sorted" choices={[['By name', 'name'], ['Newest first', 'new'], ['Largest first', 'size']]} value={v.sort} set={(sort) => shelf.set({ sort: String(sort) })} shown={v.sort === 'new' ? 'Newest first' : v.sort === 'size' ? 'Largest first' : 'By name'} /></div>
           <IB icon="arrows-clockwise" label="Look for new ones" disabled={!on || reading} onClick={() => void readShelf(kind, true).then(() => tell(`Your ${NOUN[kind]} are up to date`)).catch(tellProblem)} /></div>
         <div className="row grow" style={{ alignItems: 'stretch', gap: 0 }}>
@@ -65,7 +66,7 @@ function Shelf({ kind, head }: { kind: Kind; head: React.ReactNode }) {
           ) : null}
           <div className="gal scroll" ref={box}>
             {shown.length ? <div className="crd">{shown.map((k) => <Tile key={k.name} k={k} kind={kind} here={k === chosen} lit={inUse(k) !== undefined} under={under(k)} look={look} twice={twice} />)}</div>
-              : cards?.length ? <Miss title="Nothing by that name" text="Search looks at names, trigger words and folders." /> : !on ? <Miss title="Forge lists its models once it’s on"><B l onClick={() => void power('start')}>Start Forge</B></Miss> : problem ? <Miss title="The list didn’t load" text={say(problem)}><B q onClick={() => void readShelf(kind, true).catch(() => {})}>Try again</B></Miss>
+              : cards?.length ? <Miss title="Nothing by that name" text="Search looks at names, trigger words and folders." /> : !on ? <Miss title="Forge lists its models once it’s on"><Starter /></Miss> : problem ? <Miss title="The list didn’t load" text={say(problem)}><B q onClick={() => void readShelf(kind, true).catch(() => {})}>Try again</B></Miss>
                 : cards ? <Miss icon="cube" title={`No ${NOUN[kind]} yet`} text="Get some from Civitai, or put them in Forge’s own folder."><div className="q2"><B q onClick={() => show({ what: kind })}>Open the folder</B><B l onClick={() => shelf.set({ kind: 'civitai' })}>Look on Civitai</B></div></Miss> : <Wait />}
           </div>
         </div>

@@ -9,6 +9,7 @@ import { readInfo } from '@/lib/infotext';
 import { make } from '@/lib/make';
 import { pictureOf, sharpOf } from '@/lib/pc';
 import { isFav, removed, stars, viewing } from '@/lib/pictures';
+import { pictureHeight } from '@/lib/room';
 import { changeJob, pageOf } from '@/lib/sync';
 import type { Job } from '@/lib/types';
 import { JOB, took } from '@/lib/words';
@@ -26,7 +27,7 @@ import { Prompt } from './prompt';
 /** The picture taking shape, and then the picture. The prompt it came from stays underneath. */
 export function Work({ job, onAgain }: { job: Job; onAgain: () => Promise<void> }) {
   const c = useC();
-  const { width, height } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
   const preview = jobs.useValue((j) => (j.now?.id === job.id ? j.now.preview : null));
   // The last look at it waits under the finished picture, so it sharpens instead of going dark first.
   const [last, setLast] = useState({ id: '', src: '' });
@@ -39,7 +40,11 @@ export function Work({ job, onAgain }: { job: Job; onAgain: () => Promise<void> 
   const going = job.state === 'queued' || job.state === 'working';
   useLight('make', going ? preview : shown?.key);
   const w = shown?.width ?? job.width ?? 1024, h = shown?.height ?? job.height ?? 1024;
-  const tall = Math.min((width * h) / w, height * (going ? 0.58 : 0.55));
+  const [room, setRoom] = useState(0); // how much of the page shows above the buttons
+  const [words, setWords] = useState(0); // how tall its prompt is
+  const ideal = Math.min((width * h) / w, height * (going ? 0.58 : 0.55)), upscale = job.kind === 'extras';
+  const line = (upscale ? 18 : 24) * fontScale;
+  const tall = going ? pictureHeight(ideal, room, { top: upscale ? 14 : 16, height: upscale ? line : words, line, rest: upscale ? 0 : 8 + 18 * fontScale }) : ideal;
   const [lost, setLost] = useState(''); // what it was made from isn't kept any more
   const source = !going && shown && job.source && lost !== job.id ? job.source : null, fit = Math.min(width, (tall * w) / h);
   const info = shown?.info ? readInfo(shown.info).values : null;
@@ -87,7 +92,7 @@ export function Work({ job, onAgain }: { job: Job; onAgain: () => Promise<void> 
   const facts = [`${w} × ${h}`, info?.Steps ? `${info.Steps} steps` : null, info?.Sampler, info?.Seed ? `seed ${info.Seed}` : null, shown?.took ? took(shown.took) : job.started && job.ended ? took(job.ended - job.started) : null].filter(Boolean).join(', ');
   return (
     <>
-      <Scroll foot={20}>
+      <Scroll foot={20} onLayout={(e) => setRoom(Math.round(e.nativeEvent.layout.height))}>
         {problem || job.state === 'stopped' ? (
           images.length ? null : (
             <View style={{ marginHorizontal: GUTTER, marginTop: 8, borderRadius: 14, backgroundColor: c.up, padding: 20, gap: 6 }}>
@@ -131,7 +136,7 @@ export function Work({ job, onAgain }: { job: Job; onAgain: () => Promise<void> 
         ) : null}
         {job.kind !== 'extras' ? (
           <View style={{ paddingHorizontal: GUTTER, paddingTop: shown && !going ? 6 : 16, gap: 8 }}>
-            <Prompt text={(shown?.info ? readInfo(shown.info).prompt : '') || job.prompt} empty="No prompt" />
+            <View onLayout={(e) => setWords(e.nativeEvent.layout.height)}><Prompt text={(shown?.info ? readInfo(shown.info).prompt : '') || job.prompt} empty="No prompt" /></View>
             <T v="small">{facts}</T>
           </View>
         ) : (

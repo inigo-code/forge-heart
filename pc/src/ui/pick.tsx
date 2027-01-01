@@ -9,6 +9,8 @@ import { useLeave } from './motion';
 import { B, Find, I } from './parts';
 
 type V = Choice[1];
+/** What floats now, the last one opened at the end. */
+const floating: object[] = [];
 /** A box that floats beside what opened it, and closes when you click away. */
 export function Pop({ from, onClose, width, tall = 420, roomy, children, label }: { /** Opens where there's most room, not first of all below. */ roomy?: boolean; from: DOMRect; onClose: () => void; width?: number; tall?: number; children: ReactNode; label: string }) {
   const w = Math.max(from.width, width ?? 0), below = innerHeight - from.bottom - 14, above = from.top - 14, up = below < (roomy ? tall : Math.min(tall, 260)) && above > below;
@@ -16,15 +18,18 @@ export function Pop({ from, onClose, width, tall = 420, roomy, children, label }
   useLeave(box, 90);
   useEffect(() => {
     const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && onClose();
-    const gone = () => onClose();
+    const gone = () => onClose(), mine = {};
+    // What was pressed keeps the keyboard, so Escape is heard wherever it is. Only the last one opened answers, and a search with words in it, or a number being typed, lets go first.
+    const key = (e: KeyboardEvent) => { if (e.key !== 'Escape' || floating.at(-1) !== mine || (e.target as HTMLInputElement).closest?.('.pop :is(.ex, .fnd input:not(:placeholder-shown))')) return; e.preventDefault(); e.stopPropagation(); onClose(); };
+    floating.push(mine);
+    document.addEventListener('keydown', key, true);
     document.addEventListener('pointerdown', away, true);
     window.addEventListener('blur', gone);
     window.addEventListener('resize', gone);
-    return () => { document.removeEventListener('pointerdown', away, true); window.removeEventListener('blur', gone); window.removeEventListener('resize', gone); };
+    return () => { floating.splice(floating.indexOf(mine), 1); document.removeEventListener('keydown', key, true); document.removeEventListener('pointerdown', away, true); window.removeEventListener('blur', gone); window.removeEventListener('resize', gone); };
   }, [onClose]);
   return createPortal(
-    <div ref={box} className="pop" role="dialog" aria-label={label} style={{ width: w, left, /* it grows from what was pressed */ transformOrigin: `${from.left + Math.min(from.width, w) / 2 - left}px ${up ? '100%' : '0'}`, maxHeight: Math.min(tall, up ? above : below), ...(up ? { bottom: innerHeight - from.top + 6 } : { top: from.bottom + 6 }) }}
-      onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>{children}</div>, document.body);
+    <div ref={box} className="pop" role="dialog" aria-label={label} style={{ width: w, left, /* it grows from what was pressed */ transformOrigin: `${from.left + Math.min(from.width, w) / 2 - left}px ${up ? '100%' : '0'}`, maxHeight: Math.min(tall, up ? above : below), ...(up ? { bottom: innerHeight - from.top + 6 } : { top: from.bottom + 6 }) }}>{children}</div>, document.body);
 }
 
 const ROW = 38;

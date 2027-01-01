@@ -4,10 +4,10 @@ import { ADDONS } from '@/addons/list';
 import { useShelf } from '@/lib/library';
 import { setCore, make, schemas, undoable } from '@/lib/make';
 import { forgeOn, link } from '@/lib/pc';
-import { setLora } from '@/lib/prompt';
+import { pieces, setLora } from '@/lib/prompt';
 import { readRecent, recent } from '@/lib/recent';
 import { readSettings, settings, titleOf } from '@/lib/settings';
-import { ago, plain } from '@/lib/words';
+import { ago, num, plain } from '@/lib/words';
 
 import { askToStop, generate, power, useModel } from './acts';
 import { shelf } from './models';
@@ -57,7 +57,7 @@ export function Finder() {
       ...(loras ?? []).map((k): Hit => ({ id: `lora-${k.name}`, group: 'LoRAs', name: plain(k.name), sub: k.base ?? undefined, icon: 'cube', pic: k.preview ? cardUrl('loras', k.name, 160) : undefined, also: `${k.words ?? ''} ${k.folder ?? ''}`, go: () => { const undo = undoable(tab); setCore(tab, { prompt: setLora(String(make.get()[tab].core.prompt ?? ''), k.name, k.weight || 0.8, k.words) }); tell(`${plain(k.name)} is in your prompt`, 'Undo', undo); } })),
       ...(sets ?? []).flatMap((s) => s.fields.map((f): Hit => ({ id: `set-${f.key}`, group: 'Settings', name: f.label, sub: titleOf(s.title), icon: 'gear-six', also: f.info ?? '', go: () => ui.set({ view: 'forge', pane: 'settings', own: null, seek: f.label }) }))),
       ...(schema?.tabs ?? []).filter((t) => !/^(txt2img|img2img|extras|pnginfo|settings|extensions)$/.test(t.id)).map((t): Hit => ({ id: `own-${t.id}`, group: 'Forge’s own pages', name: t.title, icon: 'desktop-tower', go: () => ui.set({ view: 'forge', own: t.title }) })),
-      ...(said ?? []).map((p): Hit => ({ id: `said-${p.id}`, group: 'Recent prompts', name: p.prompt.replace(/\s+/g, ' '), sub: ago(p.at), icon: 'clock-counter-clockwise', go: () => { const undo = undoable(tab); setCore(tab, { prompt: p.prompt, negative_prompt: p.negative }); toMake(page === 'upscale' ? 'text' : page); tell('That prompt is on Make', 'Undo', undo); } })),
+      ...(said ?? []).map((p): Hit => ({ id: `said-${p.id}`, group: 'Recent prompts', name: pieces(p.prompt).map((x) => (x.lora ? `${plain(x.lora.name)} ${num(x.lora.weight)}` : x.text)).join('').replace(/\s+/g, ' '), sub: ago(p.at), icon: 'clock-counter-clockwise', go: () => { const undo = undoable(tab); setCore(tab, { prompt: p.prompt, negative_prompt: p.negative }); toMake(page === 'upscale' ? 'text' : page); tell('That prompt is on Make', 'Undo', undo); } })),
     ];
   }, [forge, loras, models, on, page, said, schema, sets]);
 

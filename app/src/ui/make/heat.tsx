@@ -35,7 +35,8 @@ export function Heat({ job, small }: { job: Job; small?: boolean }) {
   const sub = [rest, (p?.rounds ?? 0) > 1 ? `part ${(p?.round ?? 0) + 1} of ${p?.rounds}` : null, waiting && !queued ? `${waiting} waiting` : null].filter(Boolean).join(', ');
   const act = (what: 'stop' | 'skip') => () => void stopJob(job.id, what).catch(tellProblem);
   const step = on && !small ? Math.min(steps, (p?.step ?? 0) + 1) : 0;
-  const words = <><T v="strong">{step ? 'Making your picture' : title}</T>{sub ? <T v="small" numberOfLines={2}>{sub}</T> : null}</>;
+  // The step number is the title while there is one. What's left has the whole width under it: beside it, and Skip and Stop, there's no room on a phone.
+  const words = <><T v="strong">{title}</T>{sub ? <T v="small" numberOfLines={2}>{sub}</T> : null}</>;
   return (
     <View>
       <View onLayout={(e) => setW(e.nativeEvent.layout.width)} accessible accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(part * 100) }} style={{ height: 6 }}>
@@ -44,13 +45,14 @@ export function Heat({ job, small }: { job: Job; small?: boolean }) {
         </View>
         <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: -6, top: -3, width: 12, height: 12, borderRadius: 6, backgroundColor: '#fff', boxShadow: '0 0 14px 5px #f0c46c' }, front]} />
       </View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: small ? 54 : 78, paddingLeft: 2 }}>
-        {step ? <View accessible accessibilityLabel={`Step ${step} of ${steps}`} style={{ flexDirection: 'row', alignItems: 'flex-end', marginRight: 14 }}><T v="step" allowFontScaling={false}>{step}</T><T v="label" color={c.mute} allowFontScaling={false} style={{ marginLeft: 7, marginBottom: 11 }}>{`of ${steps}`}</T></View> : null}
-        {small ? <Press onPress={() => { jobs.set({ shown: job.id, follow: true }); router.navigate('/'); }} style={{ flex: 1, paddingVertical: 8 }} accessibilityLabel="Show the picture being made">{words}</Press> : <View style={{ flex: 1, paddingVertical: 8 }}>{words}</View>}
-        {!queued && job.count > 1 && !small ? <Press onPress={act('skip')} style={{ minHeight: 48, paddingHorizontal: 14, justifyContent: 'center' }}><T v="strong">Skip</T></Press> : null}
+      <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: small ? 54 : step ? 68 : 92, paddingLeft: 2 }}>
+        {step ? <View accessible accessibilityLabel={`Making your picture, step ${step} of ${steps}`} style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end' }}><T v="step" allowFontScaling={false} style={step > 99 ? { fontSize: 52 } : undefined}>{step}</T><T v="label" color={c.mute} allowFontScaling={false} style={{ marginLeft: 7, marginBottom: 11 }}>{`of ${steps}`}</T></View> : null}
+        {small ? <Press onPress={() => { jobs.set({ shown: job.id, follow: true }); router.navigate('/'); }} style={{ flex: 1, paddingVertical: 8 }} accessibilityLabel="Show the picture being made">{words}</Press> : step ? null : <View style={{ flex: 1, paddingVertical: 8 }}>{words}</View>}
+        {!queued && job.count > 1 && !small ? <Press onPress={act('skip')} style={{ minHeight: 48, paddingHorizontal: 14, justifyContent: 'center' }}><T v="strong" maxFontSizeMultiplier={1.2}>Skip</T></Press> : null}
         {/* With all of them held, nothing is being made to stop. The queue takes one out, and can put it back. */}
-        {stuck && small ? null : <Press onPress={act('stop')} style={{ minHeight: 48, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 7 }}><Icon name="stop" filled size={20} /><T v="strong">Stop</T></Press>}
+        {stuck && small ? null : <Press onPress={act('stop')} style={{ minHeight: 48, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 7 }}><Icon name="stop" filled size={20} /><T v="strong" maxFontSizeMultiplier={1.2}>Stop</T></Press>}
       </View>
+      {step && sub ? <T v="small" numberOfLines={2} style={{ paddingLeft: 2, paddingBottom: 6 }}>{sub}</T> : null}
     </View>
   );
 }
