@@ -24,6 +24,15 @@ type Scenes = Record<Tab, Scene | null> & { /** The job each scene was last read
 export const scenes = store<Scenes>({ txt2img: null, img2img: null, from: {} }, { name: 'inigo-scenes' });
 export const setScene = (tab: Tab, s: Scene | null) => scenes.set(tab === 'txt2img' ? { txt2img: s } : { img2img: s });
 
+/** The scene in a finished prompt: what is left without your own words. With two people or more, who is there comes before them.
+ *  Nothing when Forge wrote no scene, or when your words can't be found in it. */
+export function sceneIn(prompt: string, words: string, sent = '') {
+  const clean = (s: string) => s.trim().replace(/^[\s,]+|[\s,]+$/g, ''), mine = clean(words), all = clean(prompt), at = all.indexOf(mine);
+  if (at < 0 || all === clean(sent)) return '';
+  const text = [all.slice(0, at), all.slice(at + mine.length)].map(clean).filter(Boolean).join(', ');
+  return text.length > 3 ? text : '';
+}
+
 export type Prompter = {
   fields: Record<string, Field>;
   value: (label: string) => Value;

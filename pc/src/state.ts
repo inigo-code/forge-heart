@@ -11,7 +11,7 @@ type Ui = {
   pane: ForgePane;
   /** One of Forge's own pages, open inside the window. */
   own: string | null;
-  /** What stands in the second column of Make: an extension, a part of it, or the model. */
+  /** What is open beside Make's picture: an extension, a part of it, or the model. */
   panel: { name: string; page?: string }[];
   /** The picture on Make's stage. Nothing chosen means the one being made, or the last. */
   picked: string | null;
@@ -35,9 +35,6 @@ export const open = (name: string, page?: string) => ui.set((u) => ({ panel: pag
 /** Where the full view was opened from, told which picture it was left on. */
 export const left = { on: null as ((key: string) => void) | null };
 export const back = () => ui.set((u) => ({ panel: u.panel.slice(0, -1) }));
-
-/** How this window is arranged, kept between visits. */
-export const mine = store<{ value: string | null }>({ value: 'steps' }, { name: 'arranged' });
 
 export function toMake(page?: Page) {
   if (page) make.set({ page });

@@ -1,4 +1,3 @@
-import { Image } from 'expo-image';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,7 +8,8 @@ import type { Down, Found, Item } from '@/lib/civitai';
 import { go } from '@/lib/go';
 import { Problem } from '@/lib/pc';
 import { say, size, took } from '@/lib/words';
-import { Button, Chip, Empty, Icon, IconButton, Page, Pick, Press, Search, T, Top, Wait, useToTop } from '@/ui/parts';
+import { Button, Chip, Empty, IconButton, Page, Pick, Press, Search, T, Top, Wait, useToTop } from '@/ui/parts';
+import { Poster } from '@/ui/poster';
 import { tell, tellProblem } from '@/ui/say';
 import { GUTTER, useC } from '@/ui/theme';
 
@@ -70,7 +70,7 @@ export default function Civitai() {
           <View style={{ flex: 1 }}>
           <FlatList {...list} key={across} data={got?.items ?? []} numColumns={across} keyExtractor={(i) => String(i.id)} columnWrapperStyle={{ gap: 12, paddingHorizontal: GUTTER }} contentContainerStyle={{ gap: 18, paddingBottom: insets.bottom + 24, flexGrow: 1 }} showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" initialNumToRender={6} windowSize={7} onEndReached={further} onEndReachedThreshold={1} extraData={here}
-            refreshControl={<RefreshControl refreshing={anew === 'pulled'} onRefresh={() => again('pulled')} colors={[c.act]} progressBackgroundColor={c.up} tintColor={c.act} />}
+            refreshControl={<RefreshControl refreshing={anew === 'pulled'} onRefresh={() => again('pulled')} colors={[c.act]} progressBackgroundColor={c.plate} tintColor={c.act} />}
             ListHeaderComponent={Coming} ListHeaderComponentStyle={{ marginBottom: -18 }}
             ListEmptyComponent={problem ? <Empty title="Civitai didn’t answer" text={say(problem)} action="Try again" onAction={() => setN(n + 1)} /> : got && (!got.next || stuck) ? <Empty title="Nothing by that name" text="Try fewer words, or another base model." /> : <Wait />}
             ListFooterComponent={busy ? <ActivityIndicator color={c.act} style={{ padding: 16 }} /> : stuck ? <View style={{ paddingHorizontal: GUTTER, paddingTop: 8, gap: 12 }}><T v="text" color={c.mute} style={{ textAlign: 'center' }}>{say(stuck)}</T><Button quiet label="Try again" onPress={further} /></View> : undefined}
@@ -84,16 +84,10 @@ export default function Civitai() {
 }
 
 const Tile = memo(function Tile({ i, side, open, here }: { i: Item; side: number; open: (i: Item) => void; here: boolean }) {
-  const c = useC();
   const v = i.versions[0]!, poster = posterOf(i), under = here ? 'You have it' : (v.base ?? `${short(i.downloads)} downloads`);
   return (
     <Press onPress={() => open(i)} accessibilityLabel={`${i.name}. ${under}`} dim={0.75} style={{ width: side }}>
-      <View style={{ height: side * 1.14, borderRadius: 12, overflow: 'hidden', backgroundColor: c.low, alignItems: 'center', justifyContent: 'center' }}>
-        <Icon name="cube" size={34} color={c.rule} />
-        {poster ? <Image source={{ uri: poster }} recyclingKey={String(i.id)} style={{ position: 'absolute', inset: 0 }} contentFit="cover" contentPosition="top" transition={120} /> : null}
-      </View>
-      <T v="strong" numberOfLines={2} style={{ marginTop: 8 }}>{i.name}</T>
-      <T v="small" numberOfLines={1} color={here ? c.act : c.mute}>{under}</T>
+      <Poster name={i.name} under={under} source={poster ? { uri: poster } : null} id={String(i.id)} side={side} tinted={here} />
     </Press>
   );
 });

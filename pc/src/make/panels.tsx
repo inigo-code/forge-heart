@@ -26,7 +26,9 @@ export function Panel({ title, right, children }: { title: string; right?: React
 
 // ---- The list
 
-export function Extensions({ tab }: { tab: Tab }) {
+type Shape = typeof Line;
+/** Each one as a plate on the bench. In More they are lines. */
+export function Extensions({ tab, as: L = Line }: { tab: Tab; as?: Shape }) {
   const schema = schemas.useValue((s) => s[tab]);
   // A line of words each, so typing a prompt or moving a slider draws none of this again.
   const hires = make.useValue((m) => (tab === 'txt2img' ? hiresSummary(m) : '')), hiresOn = make.useValue((m) => !!coreValue(tab, 'enable_hr', m)), ad = make.useValue((m) => adSummary(m[tab], schema)), adOn = make.useValue((m) => m[tab].ad.on), cn = make.useValue((m) => cnSummary(m[tab]));
@@ -36,15 +38,16 @@ export function Extensions({ tab }: { tab: Tab }) {
   const hidden = [refines ? null : has('refiner') ? 'Refiner' : null, ...rest.filter((s) => !names.has(s.name)).map((s) => s.title), 'Script'].filter(Boolean).join(', ');
   return (
     <>
-      {tab === 'txt2img' ? <Line title="Hires. fix" sub={hires} on={hiresOn} set={(v) => setCore(tab, { enable_hr: v })} go={() => open('hires')} /> : null}
-      {has('adetailer') ? <Line title="ADetailer" sub={ad} on={adOn} set={(v) => setAd(tab, v)} go={() => open('adetailer')} /> : null}
-      {ADDONS.map((a) => (has(a.script) ? <Added key={a.script} a={a} tab={tab} /> : null))}
-      {has('controlnet') ? <Line title="ControlNet" sub={cn} go={() => open('controlnet')} /> : null}
-      {refines ? <RefinerLine tab={tab} /> : null}
-      {others.map((s) => <ScriptLine key={s.name} tab={tab} s={s} />)}
-      {script ? <Line title="Script" sub={scriptOf(tab, script)?.title} go={() => open(script)} /> : null}
-      <Line title="More" sub={hidden} go={() => open('more')} />
-      <Line title="Start fresh" sub="Usual settings again, same words" icon="arrow-counter-clockwise" go={() => fresh(tab)} />
+      {tab === 'txt2img' ? <L title="Hires. fix" sub={hires} on={hiresOn} set={(v) => setCore(tab, { enable_hr: v })} go={() => open('hires')} /> : null}
+      {tab === 'img2img' ? <L title="Mask and fit" sub="How the marked part is filled, and what happens when the shape differs" go={() => open('redraw')} /> : null}
+      {has('adetailer') ? <L title="ADetailer" sub={ad} on={adOn} set={(v) => setAd(tab, v)} go={() => open('adetailer')} /> : null}
+      {ADDONS.map((a) => (has(a.script) ? <Added key={a.script} a={a} tab={tab} as={L} /> : null))}
+      {has('controlnet') ? <L title="ControlNet" sub={cn} go={() => open('controlnet')} /> : null}
+      {refines ? <RefinerLine tab={tab} as={L} /> : null}
+      {others.map((s) => <ScriptLine key={s.name} tab={tab} s={s} as={L} />)}
+      {script ? <L title="Script" sub={scriptOf(tab, script)?.title} go={() => open(script)} /> : null}
+      <L title="More" sub={hidden} go={() => open('more')} />
+      {L === Line ? <L title="Start fresh" sub="Usual settings again, same words" icon="arrow-counter-clockwise" go={() => fresh(tab)} /> : <IB icon="arrow-counter-clockwise" label="Start fresh: usual settings again, same words" onClick={() => fresh(tab)} />}
     </>
   );
 }
@@ -55,17 +58,17 @@ function fresh(tab: Tab) {
   });
 }
 const othersOf = (all: Script[]) => all.filter((s) => s.always && !OWN_SCREEN.has(s.name) && !ADDONS.some((a) => a.script === s.name));
-function Added({ a, tab }: { a: (typeof ADDONS)[number]; tab: Tab }) {
+function Added({ a, tab, as: L = Line }: { a: (typeof ADDONS)[number]; tab: Tab; as?: Shape }) {
   const l = a.useLine(tab);
-  return l ? <Line title={a.title} sub={l.text} on={l.on} set={l.set} go={() => open(a.script)} /> : null;
+  return l ? <L title={a.title} sub={l.text} on={l.on} set={l.set} go={() => open(a.script)} /> : null;
 }
-function ScriptLine({ tab, s }: { tab: Tab; s: Script }) {
+function ScriptLine({ tab, s, as: L = Line }: { tab: Tab; s: Script; as?: Shape }) {
   const mine = make.useValue((m) => m[tab].scripts[s.name]), d = { scripts: mine ? { [s.name]: mine } : {} }, at = switchOf(s), is = summary(d, s);
-  return <Line title={s.title} sub={is.text} go={() => open(s.name)} {...(at === null ? {} : { on: !!argsOf(d, s)[at], set: (v: boolean) => setArgs(tab, s, { [at]: v }) })} />;
+  return <L title={s.title} sub={is.text} go={() => open(s.name)} {...(at === null ? {} : { on: !!argsOf(d, s)[at], set: (v: boolean) => setArgs(tab, s, { [at]: v }) })} />;
 }
-function RefinerLine({ tab }: { tab: Tab }) {
+function RefinerLine({ tab, as: L = Line }: { tab: Tab; as?: Shape }) {
   const on = make.useValue((m) => !!coreValue(tab, 'refiner_on', m)), of = make.useValue((m) => coreValue(tab, 'refiner_checkpoint', m)), from = make.useValue((m) => coreValue(tab, 'refiner_switch_at', m));
-  return <Line title="Refiner" sub={!on ? 'Off' : of && of !== 'None' ? `${plain(String(of))}, from ${from}` : 'On, with no checkpoint chosen'} on={on} set={(v) => setCore(tab, { refiner_on: v })} go={() => open('refiner')} />;
+  return <L title="Refiner" sub={!on ? 'Off' : of && of !== 'None' ? `${plain(String(of))}, from ${from}` : 'On, with no checkpoint chosen'} on={on} set={(v) => setCore(tab, { refiner_on: v })} go={() => open('refiner')} />;
 }
 function More({ tab }: { tab: Tab }) {
   const schema = schemas.useValue((s) => s[tab])!, script = make.useValue((m) => m[tab].script), all = schema.scripts.filter((s) => !s.always);
@@ -87,6 +90,7 @@ export function OpenPanel({ tab }: { tab: Tab }) {
   if (at.name === 'model') return <Model />;
   if (at.name === 'more' && schema) return <More tab={tab} />;
   if (at.name === 'hires') return <Hires />;
+  if (at.name === 'redraw') return <Redraw />;
   if (at.name === 'refiner') return <Refiner tab={tab} />;
   if (at.name === 'adetailer') return <ADetailer tab={tab} page={at.page} />;
   if (at.name === 'controlnet') return <ControlNet tab={tab} />;
@@ -129,6 +133,16 @@ function Hires() {
       {c('hr_upscaler', 'Upscaler')}{c('hr_second_pass_steps', 'Steps', '0 uses as many as the first pass')}{c('denoising_strength', 'Denoising strength')}{c('hr_cfg', 'CFG')}{distilled ? c('hr_distilled_cfg', 'Distilled CFG') : null}
       <h3 style={{ padding: '20px 0 4px' }}>For the second pass only</h3>
       {c('hr_checkpoint_name', 'Checkpoint', undefined, true)}{c('hr_additional_modules', 'VAE and text encoder')}{c('hr_sampler_name', 'Sampler')}{c('hr_scheduler', 'Schedule')}{c('hr_prompt', 'Prompt', 'Left empty, it uses the main one')}{c('hr_negative_prompt', 'Negative prompt', 'Left empty, it uses the main one')}
+    </Panel>
+  );
+}
+/** What goes with working from a picture. */
+function Redraw() {
+  const mode = make.useValue((m) => (m.pictures.length > 1 ? 'img2img' : m.mode)), c = (name: string, label?: string, first?: boolean) => <Core tab="img2img" name={name} label={label} first={first} />;
+  return (
+    <Panel title="Mask and fit">
+      {mode.startsWith('inpaint') ? <>{c('inpainting_fill', 'Start the marked part from', true)}{c('inpaint_full_res', 'Work on')}{c('inpaint_full_res_padding', 'Room around the marked part')}{c('mask_blur', 'Mask blur')}{mode === 'inpaint' ? null : c('inpainting_mask_invert')}</> : null}
+      {c('resize_mode', 'If the shape differs', !mode.startsWith('inpaint'))}
     </Panel>
   );
 }

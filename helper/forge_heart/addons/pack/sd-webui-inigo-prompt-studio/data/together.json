@@ -308,6 +308,7 @@
   ]
  ],
  "hands": "^(arms?_(up|behind_back|behind_head|at_sides|under_breasts)|arms_crossed|outstretched_arms?|hands?_(up|clasped|in_pockets?)|hands?_on_.+|hand_in_own_hair|clenched_hands?|reaching|waving|salute|thumbs_up|heart_hands|covering_(mouth|face)|adjusting_(hair|clothes)|pointing|come_hither|peace_sign|v|finger_to_mouth|holding_own_arm|open_hands?|a-pose|w_arms|flexing|stretching|holding_(?!hands).+)$",
+ "lone": "^(leaning_(back|forward)|arched_back|bent_over|contrapposto|twisted_torso|head_back)$",
  "gaze": "^(looking_.+|eye_contact|sideways_glance|glaring|closed_eyes)$",
  "seductive": "^(seductive|seductive_smile|smug|doyagao|come_hither|bedroom_eyes|naughty_face)$",
  "mood": "^(smile|light_smile|grin|happy|laughing|blush|serene|shy|embarrassed)$",

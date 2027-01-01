@@ -50,8 +50,10 @@ class Addon(Base):
         made, last = r.json(), (await self.forge.http.get("/inigo/last-applied", timeout=20)).json()
         out = {"prompt": made["prompt"], "negative": made["negative"]}
         words = last.get("user_pos") or ""
-        if last.get("seq") == made.get("seq") and out["prompt"].startswith(words):  # the join drops repeats, so cut the finished prompt
-            out |= {"words": words, "scene": out["prompt"][len(words):].strip(" ,\n")}
+        before, mine, after = out["prompt"].partition(words) if words else ("", "", out["prompt"])
+        if last.get("seq") == made.get("seq") and mine == words:  # the join drops repeats, so cut the finished prompt
+            # With two people or more, who is there comes before the person's own words.
+            out |= {"words": words, "scene": ", ".join(x for x in (before.strip(" ,\n"), after.strip(" ,\n")) if x)}
         return JSONResponse(out)
 
     async def scenes(self, request: Request):

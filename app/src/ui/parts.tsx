@@ -1,14 +1,17 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ComponentRef, ReactNode, Ref } from 'react';
-import { ActivityIndicator, Dimensions, FlatList, PixelRatio, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Dimensions, FlatList, PixelRatio, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import type { NativeScrollEvent, NativeSyntheticEvent, PressableProps, ScrollViewProps, StyleProp, TextInputProps, TextProps, TextStyle, ViewStyle } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, ReduceMotion, interpolateColor, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { tick } from '@/lib/feel';
 import { store } from '@/lib/store';
 
+import { Glow, Sparks, Temper, useName } from './glow';
+import type { Lit } from './glow';
 import { GLYPHS } from './glyphs';
 import { GUTTER, TYPE, useC } from './theme';
 import type { Role } from './theme';
@@ -95,6 +98,73 @@ export function Switch({ on, onChange, label, disabled }: { on: boolean; onChang
   );
 }
 
+const HOT = [[0, '#fff8e2'], [0.3, '#f8e8b0'], [0.58, '#f2c86f'], [0.79, '#e29c5b'], [0.91, '#b3637a'], [0.975, '#6667bb'], [1, '#4b8fc6']] as const;
+/** The one thing each page is for: a bar of heated steel. It goes white-hot under a finger, and sparks when struck. */
+export function Strike({ label, icon, onPress, busy, disabled, style }: { label: string; icon?: IconName; onPress: () => void; busy?: boolean; disabled?: boolean; style?: StyleProp<ViewStyle> }) {
+  const c = useC(), id = useName(), off = !!(disabled || busy), ink = off ? c.mute : '#1d1206';
+  const [w, setW] = useState(0), [hit, setHit] = useState({ n: 0, x: 0, y: 0 }), press = useSharedValue(0);
+  const give = useAnimatedStyle(() => ({ transform: [{ scale: 1 - press.get() * 0.025 }] })), heat = useAnimatedStyle(() => ({ transform: [{ translateX: w * 0.6 * (press.get() - 1) }] }));
+  const to = (n: 0 | 1) => press.set(withTiming(n, { duration: n ? 110 : 420, easing: GLIDE, reduceMotion: ReduceMotion.System }));
+  return (
+    <View style={style}>
+      <Giving onPress={(e) => { const { locationX: x, locationY: y } = e.nativeEvent; setHit((h) => ({ n: h.n + 1, x: Number.isFinite(x) ? x : w / 2, y: Number.isFinite(y) ? y : 30 })); tick(); onPress(); }} onPressIn={() => to(1)} onPressOut={() => to(0)} disabled={off} onLayout={(e) => setW(e.nativeEvent.layout.width)}
+        accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: off, busy: !!busy }} style={[s.button, { minHeight: 60, borderRadius: 16, overflow: 'hidden', backgroundColor: off ? c.up : '#f2c86f' }, give]}>
+        {off || !w ? null : (
+          <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, bottom: 0, width: w * 1.6 }, heat]}>
+            <Svg width="100%" height="100%"><Defs><LinearGradient id={id} x1="0" x2="1" y1="0" y2="0">{HOT.map(([o, col]) => <Stop key={o} offset={o} stopColor={col} />)}</LinearGradient></Defs><Rect width="100%" height="100%" fill={`url(#${id})`} /></Svg>
+          </Animated.View>
+        )}
+        {off ? null : <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: 16, boxShadow: 'inset 0 1.5px 0 #ffffff99, inset 0 -2px 0 #0000002e' }]} />}
+        {busy ? <ActivityIndicator size="small" color={ink} /> : icon ? <Icon name={icon} size={22} color={ink} /> : null}
+        <T v="button" color={ink} style={{ flexShrink: 1, textAlign: 'center' }} maxFontSizeMultiplier={1.4}>{label}</T>
+      </Giving>
+      <Sparks strike={hit.n} at={hit} />
+    </View>
+  );
+}
+
+/** A page's own parts, as large words with a line of heated steel under the one that's on. */
+export function Words<V extends string>({ items, value, onChange, small, style }: { items: { value: V; label: string }[]; value: V; onChange: (v: V) => void; /** For long names. */ small?: boolean; style?: StyleProp<ViewStyle> }) {
+  const c = useC(), [at, setAt] = useState<Record<string, { x: number; width: number }>>({}), on = at[value];
+  const x = useSharedValue(-1), w = useSharedValue(0);
+  // The words keep to one line and are never cut short: on a narrow phone, or with larger text, they give way a little instead.
+  const { width: wide, fontScale } = useWindowDimensions(), gap = small ? 18 : 24, most = small ? 1.05 : 1.2;
+  const fits = (wide - GUTTER * 2 - gap * (items.length - 1)) / (items.reduce((n, i) => n + i.label.length, 0) * 0.69 * Math.min(Math.max(fontScale, 1), most)), type = Math.max(13, Math.min(small ? 18 : 23, Math.floor(fits * 2) / 2));
+  useEffect(() => {
+    if (!on) return;
+    const first = x.get() < 0, go = { duration: 260, easing: GLIDE, reduceMotion: ReduceMotion.System };
+    x.set(first ? on.x : withTiming(on.x, go)); w.set(first ? on.width : withTiming(on.width, go));
+  }, [on, x, w]);
+  const line = useAnimatedStyle(() => ({ width: w.get(), transform: [{ translateX: Math.max(0, x.get()) }] }));
+  return (
+    <View accessibilityRole="tablist" style={[{ flexDirection: 'row', marginHorizontal: GUTTER, gap }, style]}>
+      {items.map((i) => (
+        <Pressable key={i.value} accessibilityRole="tab" accessibilityLabel={i.label} accessibilityState={{ selected: i.value === value }} onLayout={(e) => { const { x: left, width } = e.nativeEvent.layout; setAt((a) => ({ ...a, [i.value]: { x: left, width } })); }}
+          onPress={() => { if (i.value !== value) { tick(); onChange(i.value); } }} style={({ pressed }) => [{ minHeight: 50, justifyContent: 'center', flexShrink: 1 }, pressed && { opacity: 0.6 }]}>
+          <T v="word" color={i.value === value ? c.ink : c.mute} numberOfLines={1} maxFontSizeMultiplier={most} style={{ fontSize: type }}>{i.label}</T>
+        </Pressable>
+      ))}
+      <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, bottom: 3, height: 3, borderRadius: 2, overflow: 'hidden' }, line]}><Temper /></Animated.View>
+    </View>
+  );
+}
+
+/** One thing that adds to a picture: its name, what it is set to and its switch. Two stand side by side. */
+export function Tile({ title, sub, on, onChange, onPress }: { title: string; sub?: string | null; on?: boolean; onChange?: (on: boolean) => void; onPress: () => void }) {
+  const c = useC();
+  return (
+    <View style={[s.tile, { backgroundColor: on ? c.up2 : c.up }]}>
+      {on ? <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 3 }}><Temper /></View> : null}
+      <Press onPress={onPress} accessibilityLabel={sub ? `${title}. ${sub}` : title} style={{ flex: 1, paddingTop: 15, paddingBottom: 12, paddingHorizontal: 14, gap: 4 }}>
+        <T v="strong" numberOfLines={2} style={{ paddingRight: onChange ? 54 : 22, minHeight: 28 }}>{title}</T>
+        {sub && sub !== 'Off' ? <T v="small" numberOfLines={2}>{sub}</T> : null}
+      </Press>
+      <View pointerEvents="box-none" style={{ position: 'absolute', right: 12, top: 13 }}>{onChange ? <Switch on={!!on} onChange={onChange} label={title} /> : <View pointerEvents="none" style={{ paddingTop: 4 }}><Icon name="caret-right" size={18} color={c.mute} /></View>}</View>
+    </View>
+  );
+}
+export const Tiles = ({ children }: { children: ReactNode }) => <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginHorizontal: GUTTER, marginTop: 16 }}>{children}</View>;
+
 /** Two to four choices side by side, one always on. */
 export function Seg<V extends string | number>({ items, value, onChange, style }: { items: { value: V; label: string }[]; value: V; onChange: (v: V) => void; style?: StyleProp<ViewStyle> }) {
   const c = useC();
@@ -143,9 +213,9 @@ export function Top({ title, right, close, onBack }: { title: string; right?: Re
   );
 }
 
-export function Page({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+export function Page({ children, style, lit }: { children: ReactNode; style?: StyleProp<ViewStyle>; /** What lights it: the picture on Make, unless it says another. */ lit?: Lit }) {
   const c = useC();
-  return <View style={[{ flex: 1, backgroundColor: c.bg }, style]}>{children}</View>;
+  return <View style={[{ flex: 1, backgroundColor: c.bg }, style]}><Glow at={lit} />{children}</View>;
 }
 
 export function Scroll({ children, contentContainerStyle, foot, ref, ...rest }: ScrollViewProps & { foot?: number; ref?: Ref<ComponentRef<typeof ScrollView>> }) {
@@ -171,7 +241,7 @@ export function useToTop<Item>(bottom = 16) {
   }, []);
   const button = far ? (
     <Animated.View entering={FadeIn.duration(120)} exiting={FadeOut.duration(120)} style={{ position: 'absolute', right: GUTTER, bottom }}>
-      <Press onPress={() => up()} accessibilityLabel="Back to the top" dim={0.75} style={[s.totop, { backgroundColor: c.up, borderColor: c.rule }]}><Icon name="caret-up" size={24} /></Press>
+      <Press onPress={() => up()} accessibilityLabel="Back to the top" dim={0.75} style={[s.totop, { backgroundColor: c.plate, borderColor: c.rule }]}><Icon name="caret-up" size={24} /></Press>
     </Animated.View>
   ) : null;
   return { list: { ref, onScroll, scrollEventThrottle: 100 }, up, button };
@@ -293,6 +363,7 @@ const s = StyleSheet.create({
   seg: { flexDirection: 'row', borderRadius: 12, padding: 4, marginHorizontal: GUTTER },
   segItem: { flex: 1, minHeight: 40, borderRadius: 9, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   chip: { minHeight: 42, borderRadius: 10, paddingHorizontal: 15, alignItems: 'center', justifyContent: 'center' },
+  tile: { flexGrow: 1, flexBasis: '46%', minHeight: 58, borderRadius: 14, overflow: 'hidden' },
   top: { flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingHorizontal: 8, paddingBottom: 4, gap: 2 },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 62, gap: 14 },
   rowPress: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 62 },

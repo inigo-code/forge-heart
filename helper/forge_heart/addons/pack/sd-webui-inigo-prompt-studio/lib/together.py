@@ -109,10 +109,10 @@ def write(tags: list[str], want: str = "friends", girls: int = 0, boys: int = 0,
         return out
     act = random.choice(fits)
 
-    if act.get("hands"):
+    if act.get("hands") or total > 2:
         out = without(out, TABLE["hands"])
-    out = without(out, TABLE["seductive"])
-    add = list(act["tags"])
+    out = without(without(out, TABLE["seductive"]), TABLE["lone"])
+    add = [*(["group_picture"] if total > 2 else []), *act["tags"]]
     if not chosen(TABLE["gaze"]):
         out = without(out, TABLE["gaze"])
         if TABLE["eyes"][act["eyes"]]:

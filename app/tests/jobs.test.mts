@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { followStartedJob, normaliseJob, takenOut } from '../src/lib/jobs.ts';
+import { followStartedJob, normaliseJob, takenOut, warm } from '../src/lib/jobs.ts';
 import type { Job } from '../src/lib/types.ts';
 
 test('partial and old job records stay renderable', () => {
@@ -68,4 +68,14 @@ test('valid job records keep their identity and metadata', () => {
 });
 test('a full drive keeps its own reason', () => {
   assert.equal(normaliseJob({ id: 'a', state: 'failed', problem: 'space' })?.problem, 'space');
+});
+
+test('the model counts as loaded only right after another picture', () => {
+  const job = (id: string, more: object) => normaliseJob({ id, kind: 'txt2img', state: 'done', ...more })!;
+  const next = job('b', { state: 'working', started: 1000 });
+  assert.equal(warm([next, job('a', { started: 900, ended: 990 })], next), true);
+  assert.equal(warm([next, job('a', { started: 100, ended: 190 })], next), false);
+  assert.equal(warm([next, job('a', { kind: 'extras', started: 900, ended: 990 })], next), false);
+  assert.equal(warm([next, job('a', { state: 'failed', started: 900, ended: 990 })], next), false);
+  assert.equal(warm([next], next), false);
 });

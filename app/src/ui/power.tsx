@@ -4,7 +4,7 @@ import { View } from 'react-native';
 import { ask, check, link } from '@/lib/pc';
 import { took } from '@/lib/words';
 
-import { Button, T } from './parts';
+import { Button, Strike, T } from './parts';
 import { confirm, tellProblem } from './say';
 import { useC } from './theme';
 
@@ -41,7 +41,7 @@ export function PowerButton() {
     return (
       <View style={{ gap: 10 }}>
         {forge.failed ? <T v="text" color={c.bad} style={{ textAlign: 'center' }}>Forge closed while it was starting. Try again, or look at its window on your PC.</T> : null}
-        <Button label="Start Forge" icon="power" busy={asked} onPress={() => void go(() => setPower('start'))} />
+        <Strike label="Start Forge" icon="power" busy={asked} onPress={() => void go(() => setPower('start'))} />
       </View>
     );
   return <Button busy label={forge.state === 'stopping' ? 'Stopping Forge' : `Starting Forge${forge.seconds && forge.seconds > 3 ? `, ${took(forge.seconds)} so far` : ''}`} onPress={() => {}} />;

@@ -14,7 +14,8 @@ import type { Job } from '@/lib/types';
 import { JOB, took } from '@/lib/words';
 import { Actions, keep, send, star, toImage, toUpscale } from '@/ui/actions';
 import { sourceOf } from '@/ui/canvas';
-import { Button, Foot, Icon, Press, Scroll, T } from '@/ui/parts';
+import { Button, Foot, Icon, Press, Scroll, Strike, T } from '@/ui/parts';
+import { useLight } from '@/ui/glow';
 import { tell, tellProblem } from '@/ui/say';
 import { GUTTER, useC } from '@/ui/theme';
 
@@ -36,8 +37,9 @@ export function Work({ job, onAgain }: { job: Job; onAgain: () => Promise<void> 
   const images = job.images.filter((i) => !out.has(i.key));
   const shown = images[Math.min(at, images.length - 1)];
   const going = job.state === 'queued' || job.state === 'working';
+  useLight('make', going ? preview : shown?.key);
   const w = shown?.width ?? job.width ?? 1024, h = shown?.height ?? job.height ?? 1024;
-  const tall = Math.min((width * h) / w, height * 0.55);
+  const tall = Math.min((width * h) / w, height * (going ? 0.58 : 0.55));
   const [lost, setLost] = useState(''); // what it was made from isn't kept any more
   const source = !going && shown && job.source && lost !== job.id ? job.source : null, fit = Math.min(width, (tall * w) / h);
   const info = shown?.info ? readInfo(shown.info).values : null;
@@ -95,7 +97,7 @@ export function Work({ job, onAgain }: { job: Job; onAgain: () => Promise<void> 
           )
         ) : null}
         {going || shown ? (
-          <Press disabled={going} still dim={0.9} onPress={view} accessibilityLabel={going ? 'The picture so far' : 'Open the picture'} style={{ height: tall, backgroundColor: c.low, alignItems: 'center', justifyContent: 'center' }}>
+          <Press disabled={going} still dim={0.9} onPress={view} accessibilityLabel={going ? 'The picture so far' : 'Open the picture'} style={{ height: tall, alignItems: 'center', justifyContent: 'center' }}>
             {source ? (
               <Compare key={job.id} before={sourceOf({ ref: source })} after={sharpOf(shown!.key, fit * PixelRatio.get())} width={fit} height={(fit * h) / w} onGone={() => setLost(job.id)} />
             ) : shown && !going ? (
@@ -146,8 +148,8 @@ export function Work({ job, onAgain }: { job: Job; onAgain: () => Promise<void> 
             <Button quiet label="Change the prompt meanwhile" icon="note-pencil" onPress={back} style={{ minHeight: 48 }} />
           ) : (
             <View style={{ flexDirection: 'row', gap: 12 }}>
-              <Button quiet label="Change it" onPress={() => void change()} style={{ flex: 1, minHeight: 56 }} />
-              {job.asked ? <Button label={!images.length ? (takenOut(job) ? 'Make it after all' : 'Try again') : 'Make another'} busy={asking} onPress={again} style={{ flex: 1.35 }} /> : null}
+              <Button quiet label="Change it" onPress={() => void change()} style={{ flex: 1, minHeight: 60, borderRadius: 16 }} />
+              {job.asked ? <Strike label={!images.length ? (takenOut(job) ? 'Make it after all' : 'Try again') : 'Make another'} busy={asking} onPress={again} style={{ flex: 1.35 }} /> : null}
             </View>
           )}
         </View>

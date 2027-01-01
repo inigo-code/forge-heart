@@ -25,7 +25,7 @@ const arrows = (e: React.KeyboardEvent<HTMLElement>) => {
   to?.focus();
   to?.click();
 };
-export function Seg<V extends string | number>({ items, value, set, label, style }: { items: [string, V][]; value: V; set: (v: V) => void; label: string; style?: CSSProperties }) {
+export function Seg<V extends string | number>({ items, value, set, label, style, words }: { /** Large words with a line under the one that's on: a page's own parts. */ words?: boolean; items: [string, V][]; value: V; set: (v: V) => void; label: string; style?: CSSProperties }) {
   const box = useRef<HTMLDivElement>(null), was = useRef(value);
   // The mark slides from the one that was on. It belongs to the button it's on, so it always fits it.
   useLayoutEffect(() => {
@@ -34,7 +34,7 @@ export function Seg<V extends string | number>({ items, value, set, label, style
     if (!a || !b || a === b || !b.offsetWidth || calm()) return;
     b.querySelector('.thumb')?.animate({ transform: [`translateX(${a.offsetLeft + a.offsetWidth / 2 - b.offsetLeft - b.offsetWidth / 2}px) scaleX(${a.offsetWidth / b.offsetWidth})`, 'none'] }, { duration: 220, easing: OUT });
   }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
-  return <div className="seg2" ref={box} role="radiogroup" aria-label={label} style={style} onKeyDown={arrows}>{items.map(([t, v]) => <button type="button" key={String(v)} role="radio" aria-checked={v === value} tabIndex={v === value ? 0 : -1} onClick={() => set(v)}>{v === value ? <span className="thumb" /> : null}<span>{t}</span></button>)}</div>;
+  return <div className={words ? 'seg2 words' : 'seg2'} ref={box} role="radiogroup" aria-label={label} style={style} onKeyDown={arrows}>{items.map(([t, v]) => <button type="button" key={String(v)} role="radio" aria-checked={v === value} tabIndex={v === value ? 0 : -1} onClick={() => set(v)}>{v === value ? <span className="thumb" /> : null}<span>{t}</span></button>)}</div>;
 }
 export function Chips<V extends string | number>({ items, on, set, many, label }: { items: [string, V][]; on: (v: V) => boolean; set: (v: V) => void; many?: boolean; label: string }) {
   return <div className="chs" role={many ? 'group' : 'radiogroup'} aria-label={label}>{items.map(([t, v]) => <button type="button" key={String(v)} role={many ? 'checkbox' : 'radio'} aria-checked={on(v)} onClick={() => set(v)}>{t}</button>)}</div>;

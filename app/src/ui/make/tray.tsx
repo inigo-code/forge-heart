@@ -11,6 +11,7 @@ import { useTyping } from '@/lib/typing';
 import { num } from '@/lib/words';
 import { Block, Control, DropDown, Numbered } from '@/ui/fields';
 import { Chip, Icon, Input, Press, SwitchRow, T } from '@/ui/parts';
+import { Temper } from '@/ui/glow';
 import { RuleBox } from '@/ui/rule';
 import { GUTTER, useC } from '@/ui/theme';
 
@@ -31,7 +32,7 @@ export function Tray({ tab }: { tab: Tab }) {
     { id: 'count', name: 'Pictures', value: String(Number(count) * Number(size)), editor: <Count tab={tab} /> },
   ];
   return (
-    <View style={{ marginHorizontal: GUTTER, marginTop: 14, borderTopWidth: 1, borderTopColor: c.line }}>
+    <View style={{ marginHorizontal: GUTTER, marginTop: 8 }}>
       {[0, 3].map((from) => {
         const row = cells.slice(from, from + 3), on = row.find((x) => x.id === open);
         return (
@@ -42,7 +43,7 @@ export function Tray({ tab }: { tab: Tab }) {
                   style={[s.cell, k > 0 && { borderLeftWidth: 1, borderLeftColor: c.line, paddingLeft: 14 }]}>
                   <T v="small" color={open === x.id ? c.act : c.mute} numberOfLines={1}>{x.name}</T>
                   <T v="value" color={open === x.id ? c.act : c.ink} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{x.value}</T>
-                  {open === x.id ? <View style={[s.under, { left: k ? 14 : 0, backgroundColor: c.act }]} /> : null}
+                  {open === x.id ? <View style={[s.under, { left: k ? 14 : 0, overflow: 'hidden' }]}><Temper /></View> : null}
                 </Press>
               ))}
             </View>

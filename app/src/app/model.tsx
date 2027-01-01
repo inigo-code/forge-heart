@@ -9,6 +9,7 @@ import { ask, check, forgeOn, link, previewOf } from '@/lib/pc';
 import type { Card, Choice } from '@/lib/types';
 import { plain, size } from '@/lib/words';
 import { Block, DropDown } from '@/ui/fields';
+import { Mark } from '@/ui/glow';
 import { Chip, Head, Icon, IconButton, Page, Press, T, Top, Wait } from '@/ui/parts';
 import { PowerButton } from '@/ui/power';
 import { tell, tellProblem } from '@/ui/say';
@@ -73,8 +74,7 @@ const Line = memo(function Line({ k, first, is, busy, press }: { k: Card; first:
   return (
     <Press accessibilityRole="radio" accessibilityState={{ selected: is }} onPress={() => press(k)} style={{ flexDirection: 'row', alignItems: 'center', gap: 14, marginHorizontal: GUTTER, paddingVertical: 10, minHeight: 84, borderTopWidth: first ? 0 : 1, borderTopColor: c.line }}>
       <View style={{ width: 64, height: 64, borderRadius: 9, overflow: 'hidden', backgroundColor: c.low, alignItems: 'center', justifyContent: 'center' }}>
-        <Icon name="cube" color={c.rule} />
-        {k.preview ? <Image source={previewOf('checkpoints', k.name, 240)} recyclingKey={k.name} style={{ position: 'absolute', inset: 0 }} contentFit="cover" /> : null}
+        {k.preview ? <Image source={previewOf('checkpoints', k.name, 240)} recyclingKey={k.name} style={{ position: 'absolute', inset: 0 }} contentFit="cover" /> : <Mark name={plain(k.name)} size={26} />}
       </View>
       <View style={{ flex: 1 }}>
         <T v="strong" color={is ? c.act : c.ink}>{plain(k.name)}</T>

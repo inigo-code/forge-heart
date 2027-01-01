@@ -32,6 +32,7 @@ import type { View } from './state';
 import { DRAG, sendFiles } from './ui/files';
 import { I, Miss, Wait } from './ui/parts';
 import { Says, jobProblem, tell, tellProblem } from './ui/say';
+import { Glow, light } from './ui/glow';
 import { Viewer } from './ui/viewer';
 
 // This window speaks to its own PC only, never to the other addresses a phone would try.
@@ -47,8 +48,9 @@ function useLook() {
   const look = prefs.useValue((p) => p.look), dark = useNight(), day = look === 'light' || (look === 'system' && !dark);
   useEffect(() => {
     document.documentElement.dataset.look = day ? 'day' : 'night';
+    light.set({ look: day ? 'day' : 'night' });
     const c = getComputedStyle(document.documentElement);
-    shell({ bar: c.getPropertyValue('--low').trim(), ink: c.getPropertyValue('--ink').trim(), night: !day });
+    shell({ bar: c.getPropertyValue('--bar').trim(), ink: c.getPropertyValue('--ink').trim(), night: !day });
   }, [day]);
 }
 
@@ -134,6 +136,7 @@ function App() {
   const forge = status.forge.state, page = { make: MakeView, pictures: PicturesView, models: ModelsView, forge: ForgeView };
   return (
     <>
+      <Glow />
       <div className="main">
         <nav className="rail" aria-label="Forge Heart">
           {VIEWS.map(([id, t, icon]) => <button type="button" key={id} aria-current={view === id ? 'page' : undefined} onClick={() => (id === view && id === 'make' ? ui.set({ panel: [] }) : ui.set({ view: id }))}><I n={icon} f={view === id && 'fill'} />{t}</button>)}

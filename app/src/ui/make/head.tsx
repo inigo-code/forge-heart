@@ -32,13 +32,13 @@ export function ModelBar() {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', paddingTop: insets.top + 6, paddingLeft: 20, paddingRight: 10, paddingBottom: 10, gap: 6 }}>
       <Press onPress={() => go('/model')} accessibilityLabel={`Model: ${name ? plain(name) : 'none chosen'}. Change it`} style={{ flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <Face kind="checkpoints" card={card} side={46} />
+        <Face kind="checkpoints" card={card} name={name ? plain(name) : 'Forge'} side={46} />
         <View style={{ flex: 1 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <T v="model" numberOfLines={1} style={{ flexShrink: 1 }}>{name ? plain(name) : 'Choose a model'}</T>
           <Icon name="caret-down" size={16} color={c.mute} />
         </View>
-        <T v="small" numberOfLines={1}>{preset ? `${preset} preset, ${vae}` : 'Your Forge'}</T>
+        <T v="small" color={c.ink} numberOfLines={1} style={{ opacity: 0.8 }}>{preset ? `${preset} preset, ${vae}` : 'Your Forge'}</T>
         </View>
       </Press>
       <Press onPress={() => go('/queue')} accessibilityLabel={n ? `Queue, ${n} in it` : 'Queue'} style={{ minWidth: 48, height: 48, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 5 }}>

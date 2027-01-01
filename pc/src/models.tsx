@@ -14,6 +14,7 @@ import { power, show, useModel } from './acts';
 import { Civitai } from './civitai';
 import { Block, Numbered } from './ui/fields';
 import { Img, cardUrl } from './ui/files';
+import { Mark, useLight } from './ui/glow';
 import { B, Chips, Find, I, IB, Miss, Seg, ToTop, Wait } from './ui/parts';
 import { Pick } from './ui/pick';
 import { say, tell, tellProblem } from './ui/say';
@@ -23,7 +24,7 @@ export const shelf = store<{ kind: Kind | 'civitai'; sort: string; base: string;
 
 export function ModelsView() {
   const v = shelf.useValue((s) => s), bringing = useBringing();
-  const head = <Seg label="Which models" items={KINDS.map(([t, k]) => [k === 'civitai' && bringing ? `${t}, ${bringing} on the way` : t, k])} value={v.kind} set={(kind) => shelf.set({ kind, base: '', folder: '', name: null })} />;
+  const head = <Seg words label="Which models" items={KINDS.map(([t, k]) => [k === 'civitai' && bringing ? `${t}, ${bringing} on the way` : t, k])} value={v.kind} set={(kind) => shelf.set({ kind, base: '', folder: '', name: null })} />;
   return v.kind === 'civitai' ? <Civitai head={head} /> : <Shelf key={v.kind} kind={v.kind} head={head} />;
 }
 function Shelf({ kind, head }: { kind: Kind; head: React.ReactNode }) {
@@ -43,7 +44,8 @@ function Shelf({ kind, head }: { kind: Kind; head: React.ReactNode }) {
     return s;
   }, [cards, q, v.base, v.folder, v.sort, kind, first]);
   const chosen = cards?.find((k) => k.name === v.name) ?? null, inUse = (k: Card) => (kind === 'loras' ? used.get(k.name.toLowerCase()) : kind === 'checkpoints' && !!now && plain(now) === plain(k.name) ? 1 : undefined);
-  const under = (k: Card) => { const n = inUse(k); return n === undefined ? (kind === 'embeddings' && k.fits === false ? 'Not for this model' : (k.base ?? k.folder ?? '')) : kind === 'loras' ? `In your prompt at ${num(n)}` : 'In use'; };
+  const under = (k: Card) => { const n = inUse(k); return n === undefined ? (kind === 'embeddings' && k.fits === false ? 'Not for this model' : (k.base ?? k.folder ?? '')) : kind === 'loras' ? `In use at ${num(n)}` : 'In use'; };
+  useLight('models', chosen?.preview ? cardUrl(kind, chosen.name, 160) : null);
   const hand = useRef((_: Card) => {});
   hand.current = (k) => use(kind, k, tab, prompt);
   const look = useCallback((k: Card) => shelf.set({ name: k.name }), []), twice = useCallback((k: Card) => hand.current(k), []);
@@ -76,8 +78,7 @@ function Shelf({ kind, head }: { kind: Kind; head: React.ReactNode }) {
 const Tile = memo(function Tile({ k, kind, here, lit, under, look, twice }: { k: Card; kind: Kind; here: boolean; lit: boolean; under: string; look: (k: Card) => void; twice: (k: Card) => void }) {
   return (
     <div className="k">
-      <button type="button" aria-current={here} aria-label={`${plain(k.name)}. ${under}`} onClick={() => look(k)} onDoubleClick={() => twice(k)}><I n="cube" />{k.preview ? <Img src={cardUrl(kind, k.name)} /> : null}</button>
-      <b className="cut" title={plain(k.name)}>{plain(k.name)}</b><small className={`cut ${lit ? 'lit' : ''}`}>{under}</small>
+      <button type="button" className={lit ? 'used' : undefined} aria-current={here} aria-label={`${plain(k.name)}. ${under}`} onClick={() => look(k)} onDoubleClick={() => twice(k)}>{k.preview ? <Img src={cardUrl(kind, k.name)} /> : <Mark name={plain(k.name)} />}<span className="nm"><b className="two-lines" title={plain(k.name)}>{plain(k.name)}</b><small className={`cut ${lit ? 'lit' : ''}`}>{under}</small></span></button>
     </div>
   );
 });
@@ -97,7 +98,7 @@ function One({ kind, k }: { kind: Kind; k: Card }) {
   return (
     <aside className="det">
       <div className="scroll">
-        <div className="pv" style={{ height: 'min(36vh,290px)', color: 'var(--rule)' }}>{k.preview ? <img src={cardUrl(kind, k.name, 960)} alt="" /> : <I n="cube" s={52} />}</div>
+        <div className="pv" style={{ height: 'min(36vh,290px)', color: 'var(--rule)' }}>{k.preview ? <img src={cardUrl(kind, k.name, 960)} alt="" /> : <Mark name={plain(k.name)} />}</div>
         <div className="row" style={{ margin: '14px 0 2px', gap: 4 }}><h3 className="grow sel" style={{ overflowWrap: 'anywhere' }}>{plain(k.name)}</h3><IB icon="folder-open" label="Show in folder" onClick={() => show({ what: kind, name: k.name })} /></div>
         {here ? <Numbered first label="Weight" value={here.weight} min={Math.min(0, here.weight)} max={Math.max(2, here.weight)} step={0.05} set={(w) => set(setLora(prompt, k.name, w))} /> : null}
         {words.length ? <Block first={!here} label="Trigger words"><Chips many label="Trigger words" items={words.map((w): Choice => [w, w])} on={(w) => has.includes(String(w).toLowerCase())} set={(w) => set(has.includes(String(w).toLowerCase()) ? prompt.split(',').map((x) => x.trim()).filter((x) => x.toLowerCase() !== String(w).toLowerCase()).join(', ') : join(prompt, String(w)))} /></Block> : null}

@@ -59,7 +59,7 @@ export default function Pictures() {
       onYes: () => void removeAll(list.map((s) => s.key)).then(() => { setChosen(null); tell(`${many(list.length, 'picture')} moved to the Recycle Bin on your PC`); }).catch(tellProblem),
     });
   return (
-    <Page>
+    <Page lit="pictures">
       <Gallery key={folder} folder={folder} search={q.trim()} empty={folder === 'favourites' ? 'Touch the star on a picture you like, and it’s kept here.' : 'What you make goes here, on this phone and at your PC.'}
         /* Kept while choosing: taking it away under a finger still held down makes letting go count as a touch. */
         onHold={toggle} onPick={choosing ? toggle : undefined} onDay={day} chosen={keys}

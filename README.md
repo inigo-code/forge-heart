@@ -11,6 +11,7 @@ Run the [Forge Neo](https://github.com/Haoming02/sd-webui-forge-classic/tree/neo
 ## What it does
 
 - **Makes pictures** from words or from another picture, and upscales them. Hires. fix, Refiner, ControlNet, ADetailer and LoRAs are all there.
+- **Shows the picture forming** on both screens, with the step it's on and the time left. The window takes its light from it.
 - **Keeps a queue on the PC.** Line up a few prompts and lock the phone. They carry on without it, and it can tell you when they're done.
 - **Finds your pictures** by prompt, kind or day, and sends any picture's settings back to Make.
 - **Shows your models** with their previews and trigger words. Each LoRA in a prompt has its picture and its strength beside it. With your own key, it searches and downloads from Civitai too, from the phone as well.

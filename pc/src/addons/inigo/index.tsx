@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-import { KEEP, SCRIPT, USE, keep, reuse, scenes, sending, setScene, takeOver, usePrompter, write } from '@/addons/inigo/state';
+import { KEEP, SCRIPT, USE, keep, reuse, sceneIn, scenes, sending, setScene, takeOver, usePrompter, write } from '@/addons/inigo/state';
 import type { Prompter } from '@/addons/inigo/state';
 import { LOCKS, NSFW, hasCompany, list, pretty } from '@/addons/inigo/words';
 import { readInfo } from '@/lib/infotext';
@@ -38,34 +38,34 @@ function Pair({ p, labels, locks, first }: { p: Prompter; labels: string[]; lock
 function Write({ tab }: { tab: Tab }) {
   const on = link.useValue(forgeOn), [busy, setBusy] = useState('');
   const go = (pose: boolean) => { setBusy(pose ? 'pose' : 'scene'); void write(tab, pose).catch(tellProblem).finally(() => setBusy('')); };
-  return <div className="q2"><B q busy={busy === 'pose'} disabled={!on || !!busy} onClick={() => go(true)}>New pose</B><B q busy={busy === 'scene'} disabled={!on || !!busy} onClick={() => go(false)}>Write scene</B></div>;
+  return <><B busy={busy === 'pose'} disabled={!on || !!busy} onClick={() => go(true)}>New pose</B><B busy={busy === 'scene'} disabled={!on || !!busy} onClick={() => go(false)}>Write scene</B></>;
 }
 
 /** The scene, under your own words. The lock keeps it for the next pictures. */
 function InPrompt({ tab }: { tab: Tab }) {
   const p = usePrompter(tab), scene = scenes.useValue((s) => s[tab]), goes = p?.on && p.kept && scene ? scene.text : '';
   useEffect(() => added.set(tab === 'txt2img' ? { txt2img: goes } : { img2img: goes }), [tab, goes]);
-  if (!p?.on || !scene) return null;
+  if (!p?.on) return null;
   return (
-    <div className="scn" style={{ opacity: p.kept ? 1 : 0.78 }}>
-      <p className="scroll sel">{pieces(scene.text).map((x) => (x.lora ? <span key={x.at} className="lora">{`${plain(x.lora.name)} ${num(x.lora.weight)}`}</span> : x.text.replace(/_/g, ' ')))}</p>
-      <IB icon={p.kept ? 'lock' : 'lock-open'} fill={p.kept} lit={p.kept} label={p.kept ? 'Let this scene go' : 'Keep this scene'} onClick={() => { keep(tab, !p.kept); tell(p.kept ? 'Every picture gets a new scene again' : 'This scene stays until you let it go'); }} />
+    <div className="scn">
+      <div className="sh"><small>Scene</small><Write tab={tab} />{scene ? <IB icon={p.kept ? 'lock' : 'lock-open'} fill={p.kept} lit={p.kept} label={p.kept ? 'Let this scene go' : 'Keep this scene'} onClick={() => { keep(tab, !p.kept); tell(p.kept ? 'Every picture gets a new scene again' : 'This scene stays until you let it go'); }} /> : null}</div>
+      {scene ? <p className="scroll sel" style={{ opacity: p.kept ? 1 : 0.8 }}>{pieces(scene.text).map((x) => (x.lora ? <span key={x.at} className="lora">{`${plain(x.lora.name)} ${num(x.lora.weight)}`}</span> : x.text.replace(/_/g, ' ')))}</p> : null}
     </div>
   );
 }
 /** Who and where, right under the prompt. */
 function Under({ tab }: { tab: Tab }) {
   const p = usePrompter(tab), last = jobs.useValue((j) => j.list.find((x) => x.kind === tab && x.state === 'done' && x.images.some((i) => i.info)) ?? null);
-  const info = last?.images.find((i) => i.info)?.info, id = last?.id, skip = !p?.on || p.kept;
+  const info = last?.images.find((i) => i.info)?.info, id = last?.id, sent = last?.prompt, skip = !p?.on || p.kept;
   // Forge wrote the last picture its own scene. It shows here, so one you like can be kept.
   useEffect(() => {
     if (!info || !id || skip || scenes.get().from[tab] === id) return;
     scenes.set((s) => ({ from: { ...s.from, [tab]: id } }));
-    const { prompt, negative } = readInfo(info), words = String(coreValue(tab, 'prompt') ?? '').trim().replace(/,\s*$/, '');
-    if (prompt.startsWith(words) && prompt.length > words.length + 3) setScene(tab, { text: prompt.slice(words.length).replace(/^[\s,]+/, ''), negative });
-  }, [info, id, skip, tab]);
+    const { prompt, negative } = readInfo(info), text = sceneIn(prompt, String(coreValue(tab, 'prompt') ?? ''), sent);
+    if (text) setScene(tab, { text, negative });
+  }, [info, id, sent, skip, tab]);
   if (!p?.on) return null;
-  return <div style={{ flex: 'none' }}><div className="v x3" style={{ marginTop: 8 }}>{['Character', 'Place', p.value('Costume role') === '(none)' ? 'Clothes' : 'Costume role'].map((l) => <One key={l} p={p} label={l} cell />)}</div><Write tab={tab} /></div>;
+  return <div className="v x3">{['Character', 'Place', p.value('Costume role') === '(none)' ? 'Clothes' : 'Costume role'].map((l) => <One key={l} p={p} label={l} cell />)}</div>;
 }
 function useLine(tab: Tab) {
   const p = usePrompter(tab);
@@ -86,7 +86,7 @@ function Screen({ tab, page }: { tab: Tab; page?: string }) {
     <Panel title="Inigo Prompt" right={<Sw on={p.on} label="Inigo Prompt" set={(v) => p.set({ [USE]: v })} />}>
       <div className="tw" style={{ margin: '8px 0 12px' }}>{['Subject', 'Mode'].map((l) => <div key={l}><label className="lab">{l}</label><Chips label={l} items={(p.fields[l]?.choices ?? []).map(([, v]): Choice => [pretty(v), v])} on={(v) => p.value(l) === v} set={(v) => p.set({ [l]: v })} /></div>)}</div>
       <Pair p={p} labels={['Character', 'Place']} /><Pair p={p} labels={['Second character', 'Also in the scene']} />{hasCompany(p.value) ? <Pair p={p} labels={['Together']} /> : null}<Pair p={p} labels={['Clothes', 'Costume role']} />
-      {p.on ? null : <div className="fd"><Write tab={tab} /></div>}
+      {p.on ? null : <div className="fd q2"><Write tab={tab} /></div>}
       <Line title="Keep this scene" sub={!scene ? 'Write a scene first, then it can be kept' : p.kept ? 'Pictures use the scene already written' : 'Off, every picture gets a new scene'} on={p.kept && !!scene} set={(v) => (v && !scene ? tell('Write a scene first.') : p.set({ [KEEP]: v }))} />
       <Line title="Lock a detail" sub={locked.length ? `${locked.length} locked, the rest is random` : 'Nothing locked, all of it is random'} go={go('Lock a detail')} />
       <Line title="Scene rules" sub={rules ? rules.replace(/^./, (x) => x.toUpperCase()) : 'All off'} go={go('Scene rules')} /><Line title="Your prompt box" sub={box} go={go('Your prompt box')} /><Line title="Recent scenes" sub="The last twenty" go={go('Recent scenes')} />

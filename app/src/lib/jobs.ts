@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 import { done } from './feel';
 import { loop } from './loop';
@@ -80,6 +80,18 @@ export function followStartedJob(shown: string | null, follow: boolean, next: Jo
   const now = follow ? next.find((job) => job.id === shown) : undefined;
   if (!now || busy(now)) return shown;
   return next.find((job) => job.state === 'working')?.id ?? shown;
+}
+/** Another picture was finished within ten minutes before this one, so the model is most likely still loaded. */
+export const warm = (list: Job[], job: Job) => list.some((j) => j.id !== job.id && j.state === 'done' && j.kind !== 'extras' && !!j.ended && !!job.started && job.started >= j.ended - 1 && job.started - j.ended < 600);
+/** What to say before the first step. Another model may still have to load, so after a while it says that. */
+export function useBefore(job: Job | null) {
+  const near = jobs.useValue((s) => !!job && warm(s.list, job)), id = job?.id, [late, setLate] = useState('');
+  useEffect(() => {
+    if (!id || !near) return;
+    const t = setTimeout(() => setLate(id), 15000);
+    return () => clearTimeout(t);
+  }, [id, near]);
+  return near && late !== id ? 'It starts in a moment' : 'Loading the model can take a minute';
 }
 /** Taken out of the queue before it began. */
 export const takenOut = (j: Job) => j.state === 'stopped' && !j.started;

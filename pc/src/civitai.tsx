@@ -9,6 +9,7 @@ import { driveName, size, took } from '@/lib/words';
 import { shelf } from './models';
 import { Block } from './ui/fields';
 import { Img } from './ui/files';
+import { Mark } from './ui/glow';
 import { B, Chips, Find, I, IB, Line, Miss, Spin, ToTop, Wait } from './ui/parts';
 import { Menu, Pick } from './ui/pick';
 import { say, tell, tellNet } from './ui/say';
@@ -85,7 +86,7 @@ export function Civitai({ head }: { head: React.ReactNode }) {
             <Downs />
             {problem ? <Miss title="Civitai didn’t answer" text={problem}><B q onClick={() => setN(n + 1)}>Try again</B></Miss> : !got ? <Wait /> : !got.items.length ? got.next && !stuck ? null : <Miss title="Nothing by that name" text="Try fewer words, or another base model." /> : (
               <div className="crd">{got.items.map((i) => { const v = i.versions[0]!, have = i.versions.some((x) => x.have || here.has(x.id)), poster = posterOf(i); return (
-                <div className="k" key={i.id}><button type="button" aria-current={i.id === open} aria-label={i.name} onClick={() => setOpen(i.id)}><I n="cube" />{poster ? <Img src={poster} /> : null}{have ? <span className="tag">You have it</span> : null}</button><b className="cut" title={i.name}>{i.name}</b><small className="cut">{[v.base, `${short(i.downloads)} downloads`].filter(Boolean).join(', ')}</small></div>); })}</div>
+                <div className="k" key={i.id}><button type="button" aria-current={i.id === open} aria-label={i.name} onClick={() => setOpen(i.id)}>{poster ? <Img src={poster} /> : <Mark name={i.name} />}<span className="nm"><b className="two-lines" title={i.name}>{i.name}</b><small className="cut">{[v.base, `${short(i.downloads)} downloads`].filter(Boolean).join(', ')}</small></span>{have ? <span className="tag">You have it</span> : null}</button></div>); })}</div>
             )}
             {busy ? <div className="miss"><Spin /></div> : stuck ? <div className="miss"><p>{stuck}</p><B q onClick={more}>Try again</B></div> : null}
           </div>

@@ -13,6 +13,7 @@ import { dayName, many, plain, took } from '@/lib/words';
 import { again, bin, copyText, favourite, manyToMake, show, toImage, toUpscale } from './acts';
 import { openViewer, pictureMenu } from './make/stage';
 import { Img, drag, fileUrl } from './ui/files';
+import { useLight } from './ui/glow';
 import { soft } from './ui/motion';
 import { B, Find, I, IB, Miss, Spin, ToTop, Wait } from './ui/parts';
 import { Menu } from './ui/pick';
@@ -35,6 +36,9 @@ function rowsOf(items: Shot[], width: number, tall: number) {
   const shape = (p: Shot) => (p.width && p.height ? Math.min(2.4, Math.max(0.5, p.width / p.height)) : 0.8);
   const end = (full: boolean) => {
     if (!row.length) return;
+    // One or two left over join the row above, which gives way a little, rather than stand alone beside a hole.
+    const above = out[out.length - 1];
+    if (!full && above && 'row' in above && sum * tall < width * 0.3) { row = [...above.row.map((x) => x.p), ...row]; sum = row.reduce((n, p) => n + shape(p), 0); out.pop(); full = true; }
     const fits = (width - gap * (row.length - 1)) / sum, h = full ? fits : Math.min(tall, fits);
     out.push({ h, row: row.map((p) => ({ p, w: h * shape(p) })) });
     row = [];
@@ -84,6 +88,7 @@ export function PicturesView() {
   // Deleting one goes on to the next, not back to the top.
   const found = items.findIndex((i) => i.key === key), index = found >= 0 ? found : key && out.has(key) ? Math.min(last.current, items.length - 1) : 0, now = items[index] ?? null;
   useEffect(() => { if (found >= 0) last.current = found; }, [found]);
+  useLight('pictures', now ? fileUrl(now.key, 240) : null);
   const list = useMemo(() => items.filter((i) => chosen.has(i.key)), [items, chosen]), several = list.length > 0, problem = got?.problem ? say(got.problem) : '', busy = !got || got.busy;
   const go = (v: Partial<{ folder: string; day: string; q: string }>) => { at.set({ ...v, key: null }); setChosen(new Set()); from.current = null; box.current?.scrollTo(0, 0); };
   const open = (i: Shot) => openViewer(items, i.key, { from: name, more, left: (k) => { at.set({ key: k }); const b = box.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(k)}"]`); b?.scrollIntoView({ block: 'nearest' }); b?.focus({ preventScroll: true }); } });

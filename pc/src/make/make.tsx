@@ -7,12 +7,13 @@ import { added, applyInfo, make, readSchemas, schemas, setCore, setPictures, und
 import type { ImageMode, Upscale } from '@/lib/make';
 import { forgeOn, link } from '@/lib/pc';
 import type { Choice, Source, Tab } from '@/lib/types';
-import { many, plain } from '@/lib/words';
+import { many } from '@/lib/words';
 
 import { generate } from '~/acts';
-import { open, ui } from '~/state';
-import { Block, Control, DropDown, Numbered } from '~/ui/fields';
-import { Img, addPictures, cardUrl, sourceUrl } from '~/ui/files';
+import { ui } from '~/state';
+import { Block, DropDown, Numbered } from '~/ui/fields';
+import { Img, addPictures, sourceUrl } from '~/ui/files';
+import { sparks } from '~/ui/glow';
 import { OUT, calm } from '~/ui/motion';
 import { B, I, IB, Line, Miss, Seg, Spin, Wait } from '~/ui/parts';
 import { Pick, Pop } from '~/ui/pick';
@@ -20,12 +21,13 @@ import { Dialog, tell } from '~/ui/say';
 import { Starter } from '~/ui/starter';
 
 import { Editor } from './editor';
-import { Extensions, OpenPanel, useModelName } from './panels';
+import { Bench, Edge } from './bench';
+import { OpenPanel } from './panels';
 import { Recent } from './recent';
 import { Latest } from './latest';
 import { PickLora, Used } from './loras';
 import { Stage, Strip } from './stage';
-import { Counts, Values } from './values';
+import { Counts } from './values';
 
 const PAGES: [string, 'text' | 'image' | 'upscale'][] = [['Text', 'text'], ['Image', 'image'], ['Upscale', 'upscale']];
 export const MODES: [string, ImageMode][] = [['Redraw', 'img2img'], ['Sketch', 'sketch'], ['Inpaint', 'inpaint'], ['Inpaint sketch', 'inpaint_sketch'], ['Inpaint with a mask picture', 'inpaint_upload']];
@@ -43,37 +45,28 @@ export function MakeView() {
     if (!by || w.page !== page || calm()) return;
     for (const el of side.current?.children ?? []) el.animate({ opacity: [0, 1], transform: [`translateX(${by > 0 ? 14 : -14}px)`, 'none'] }, { duration: 190, easing: OUT });
   }, [deep, page]);
+  const ready = known || page === 'upscale', tab: Tab = page === 'image' ? 'img2img' : 'txt2img';
   return (
     <>
-      <div className="ctl">
-        <div className="top">
-          {known || page === 'upscale' ? (
-            <>
-              <div className="col c1">
-                <Seg label="What to make" items={PAGES} value={page} set={(p) => { make.set({ page: p }); ui.set({ panel: [], ...(p === 'text' ? {} : { paint: true }) }); }} />
-                {page === 'text' ? <><Prompts tab="txt2img" /></> : page === 'image' ? <ImageLeft /> : <UpscaleLeft />}
-              </div>
-              <div className="col c2" ref={side}>
-                {panel ? <OpenPanel tab={page === 'image' ? 'img2img' : 'txt2img'} /> : page === 'upscale' ? <UpscaleRight /> : (
-                  <>
-                    <ModelLine />
-                    <div className="scroll">{page === 'image' ? <ImageRight /> : <><Values tab="txt2img" /><div style={{ borderTop: '1px solid var(--line)' }}><Extensions tab="txt2img" /></div></>}</div>
-                  </>
-                )}
-              </div>
-            </>
-          ) : <div className="grow" style={{ display: 'grid', placeItems: 'center' }}>{on && !problem ? <Wait text="Reading Forge’s controls" /> : problem && on ? <Miss title="Forge’s controls didn’t arrive" text="It may still be busy starting."><B q onClick={() => void readSchemas(true)}>Try again</B></Miss> : <div style={{ display: 'grid', justifyItems: 'center', gap: 18 }}><p className="mute" style={{ maxWidth: '36ch', textAlign: 'center', textWrap: 'balance' }}>The controls appear here once Forge has started for the first time.</p>{shown ? <Starter /> : null}</div>}</div>}
-        </div>
-        {known || page === 'upscale' ? <Foot /> : null}
+      <div className="write">
+        {ready ? (
+          <>
+            <Seg words label="What to make" items={PAGES} value={page} set={(p) => { make.set({ page: p }); ui.set({ panel: [], ...(p === 'text' ? {} : { paint: true }) }); }} />
+            {page === 'text' ? <Prompts tab="txt2img" /> : page === 'image' ? <ImageLeft /> : <UpscaleLeft />}
+            <Foot />
+          </>
+        ) : <div className="grow" style={{ display: 'grid', placeItems: 'center' }}>{on && !problem ? <Wait text="Reading Forge’s controls" /> : problem && on ? <Miss title="Forge’s controls didn’t arrive" text="It may still be busy starting."><B q onClick={() => void readSchemas(true)}>Try again</B></Miss> : <div style={{ display: 'grid', justifyItems: 'center', gap: 18 }}><p className="mute" style={{ maxWidth: '36ch', textAlign: 'center', textWrap: 'balance' }}>The controls appear here once Forge has started for the first time.</p>{shown ? <Starter /> : null}</div>}</div>}
       </div>
-      <Stage />
-      <Strip />
+      <div className="show">
+        <div className="over">
+          <Stage />
+          {panel && ready ? <aside className="draw" ref={side}><OpenPanel tab={tab} /></aside> : null}
+          <Strip />
+        </div>
+        {known && page !== 'upscale' ? <Bench tab={tab} /> : <Edge />}
+      </div>
     </>
   );
-}
-function ModelLine() {
-  const m = useModelName();
-  return <button type="button" className="mod" aria-label={`Model: ${plain(m.name) || 'none chosen'}. Change it`} onClick={() => open('model')}><span className="pic"><I n="cube" />{m.pic ? <Img src={cardUrl('checkpoints', m.pic, 160)} /> : null}</span><span><b className="cut">{plain(m.name) || 'Choose a model'}</b><small className="cut">{m.text}</small></span><I n="caret-down" f="bold" s={16} /></button>;
 }
 
 function Foot() {
@@ -91,8 +84,8 @@ function Foot() {
           <button type="button" aria-label="More pictures" onClick={() => setCore(tab, { n_iter: n + 1 })}><I n="plus" f="bold" /></button>
         </div>
       )}
-      <button type="button" className="big" disabled={state === undefined} onClick={() => (pending ? ui.set({ pending: false }) : void generate())}>
-        {waits ? <Spin /> : null}{pending ? 'Starts when Forge is ready' : on ? (going && page !== 'upscale' ? 'Add to the queue' : words) : waits ? `${words} when it’s ready` : `Start Forge and ${words[0]!.toLowerCase()}${words.slice(1)}`}{waits ? null : <em>Ctrl Enter</em>}
+      <button type="button" className={`big ${waits ? '' : 'heat'}`} disabled={state === undefined} onClick={(e) => { if (pending) return ui.set({ pending: false }); if (e.detail) sparks(e.clientX, e.clientY); void generate(); }}>
+        {waits ? <Spin /> : null}{pending ? 'Starts when Forge is ready' : on ? (going && page !== 'upscale' ? 'Add to the queue' : words) : waits ? `${words} when it’s ready` : `Start Forge and ${words[0]!.toLowerCase()}${words.slice(1)}`}{waits || (on && going && page !== 'upscale') ? null : <em>Ctrl Enter</em>}
       </button>
       {from ? <Pop from={from} width={330} onClose={() => setFrom(null)} label="How many pictures"><Counts tab={tab} /></Pop> : null}
     </div>
@@ -104,7 +97,7 @@ function Foot() {
 function Prompts({ tab, short }: { tab: Tab; short?: boolean }) {
   const { value } = useCore(tab, 'prompt'), text = String(value ?? ''), negative = String(useCore(tab, 'negative_prompt').value ?? ''), more = added.useValue((a) => a[tab]);
   const styles = (useCore(tab, 'styles').value as string[] | null) ?? [], names = schemas.useValue((s) => s[tab]?.lists.styles) ?? [];
-  const n = useCount(tab, [text, more].filter(Boolean).join(', ')), [big, setBig] = useState(false), [past, setPast] = useState(false);
+  const n = useCount(tab, [text, more].filter(Boolean).join(', ')), [big, setBig] = useState(false), [past, setPast] = useState(false), [low, setLow] = useState(false);
   const tools = (
     <div className="tl">
       <PickLora tab={tab} onNone={() => tell('Your LoRAs appear here once Forge has started.')} />
@@ -117,17 +110,17 @@ function Prompts({ tab, short }: { tab: Tab; short?: boolean }) {
   );
   return (
     <>
-      <div className="box" style={{ flex: short ? '2.2 1 0' : '3 1 0' }}>
+      <div className={`say ${short ? 'short' : ''}`} onFocus={() => setLow(false)}>
         <Editor tab={tab} name="prompt" label="Prompt" placeholder="Say what to make" />
-        {styles.length ? <small className="lit cut" style={{ padding: '2px 16px' }}>{styles.join(', ')}</small> : null}
-        {ADDONS.map((a) => (a.InPrompt ? <a.InPrompt key={a.script} tab={tab} /> : null))}
-        <Used tab={tab} />
-        {tools}
+        {styles.length ? <small className="lit cut" style={{ padding: '2px 0', flex: 'none' }}>{styles.join(', ')}</small> : null}
       </div>
+      {ADDONS.map((a) => (a.InPrompt ? <a.InPrompt key={a.script} tab={tab} /> : null))}
       {ADDONS.map((a) => (a.Under ? <a.Under key={a.script} tab={tab} /> : null))}
-      <div className="box" style={{ flex: '1 1 0', minHeight: 92, maxHeight: 190, marginBottom: 16 }}>
-        <span className="lab" style={{ padding: '0 16px 4px' }}>Negative</span>
-        <Editor tab={tab} name="negative_prompt" label="Negative prompt" placeholder="Say what to keep out" className="neg" />
+      <Used tab={tab} />
+      {tools}
+      <div className={`not ${low ? 'open' : ''}`}>
+        {low ? <><button type="button" className="nt" aria-expanded onClick={() => setLow(false)}><small>Negative</small><I n="caret-down" f="bold" s={14} /></button><Editor tab={tab} name="negative_prompt" label="Negative prompt" placeholder="Say what to keep out" className="neg" autoFocus /></>
+          : <button type="button" className="nt" aria-expanded={false} aria-label={negative ? `Negative prompt: ${negative.slice(0, 120)}` : 'Negative prompt, empty'} onClick={() => setLow(true)}><small>Negative</small><span className="cut">{negative || 'Nothing to keep out'}</span><I n="caret-up" f="bold" s={14} /></button>}
       </div>
       {past ? <Recent tab={tab} onClose={() => setPast(false)} /> : null}
       {big ? <Dialog title={tab === 'txt2img' ? 'Prompt' : 'Prompt for Image'} wide={1000} onClose={() => setBig(false)}>
@@ -146,10 +139,6 @@ function Tool({ icon, label, choices, set, none, lit, remember, many: more, valu
 
 // ---- Image
 
-function Core({ name, label, first, show }: { name: string; label?: string; first?: boolean; show?: boolean }) {
-  const { field, value, set } = useCore('img2img', name);
-  return !field || (field.hidden && !show) ? null : <Control field={{ ...field, hidden: false, label: label ?? field.label }} value={value} set={set} first={first} />;
-}
 function ImageLeft() {
   const pictures = make.useValue((m) => m.pictures), mode = make.useValue((m) => m.mode), mask = make.useValue((m) => m.mask);
   const pick = (v: ImageMode) => {
@@ -165,18 +154,6 @@ function ImageLeft() {
         <div className="row" style={{ marginTop: 12, flex: 'none' }}>{mask ? <Img src={sourceUrl(mask, 160)} style={{ width: 52, height: 52, borderRadius: 7, objectFit: 'contain', background: 'var(--low)' }} /> : null}<small className="grow">{mask ? 'White is repainted, black stays.' : 'A black and white picture of the same shape. White is repainted.'}</small><B q onClick={() => addPictures(([p]) => make.set({ mask: p! }), false)}>{mask ? 'Change' : 'Choose'}</B></div>
       ) : null}
       <Prompts tab="img2img" short />
-    </>
-  );
-}
-function ImageRight() {
-  const mode = make.useValue((m) => (m.pictures.length > 1 ? 'img2img' : m.mode)), inpaints = mode.startsWith('inpaint');
-  return (
-    <>
-      <Core name="denoising_strength" label="Denoising strength" first />
-      <div style={{ borderTop: '1px solid var(--line)' }}><Values tab="img2img" /></div>
-      {inpaints ? <><Core name="inpainting_fill" show label="Start the marked part from" /><Core name="inpaint_full_res" show label="Work on" /><Core name="inpaint_full_res_padding" show label="Room around the marked part" /><Core name="mask_blur" show label="Mask blur" />{mode === 'inpaint' ? null : <Core name="inpainting_mask_invert" show />}</> : null}
-      <Core name="resize_mode" label="If the shape differs" />
-      <div style={{ borderTop: '1px solid var(--line)' }}><Extensions tab="img2img" /></div>
     </>
   );
 }
@@ -198,7 +175,7 @@ const sizeUp = (u: Upscale, p: Source) => (u.toSize ? `${u.width} × ${u.height}
 function UpscaleLeft() {
   const u = make.useValue((m) => m.upscale), one = u.pictures[0], n = u.pictures.length;
   if (!one) return <div className="grow" style={{ display: 'grid', placeItems: 'center' }}><Miss title="Make a picture larger and sharper" text="Drop pictures on this window, or choose them here."><B q icon="image" onClick={() => addPictures((pictures) => { setUp({ pictures }); ui.set({ picked: null, paint: true }); })}>Choose pictures</B><Latest onPick={(p) => { setUp({ pictures: [p] }); ui.set({ picked: null, paint: true }); }} /></Miss></div>;
-  return <div style={{ marginTop: 14 }}><Several pictures={u.pictures} set={(pictures) => setUp({ pictures })} /><small style={{ marginTop: 14 }}>{n > 1 ? `${many(n, 'picture')}. The first goes from ${one.width} × ${one.height} to ${sizeUp(u, one)}.` : `From ${one.width} × ${one.height} to ${sizeUp(u, one)}.`} You can also drop more on this window.</small></div>;
+  return <div className="scroll grow"><Several pictures={u.pictures} set={(pictures) => setUp({ pictures })} /><small style={{ marginTop: 14 }}>{n > 1 ? `${many(n, 'picture')}. The first goes from ${one.width} × ${one.height} to ${sizeUp(u, one)}.` : `From ${one.width} × ${one.height} to ${sizeUp(u, one)}.`} You can also drop more on this window.</small><UpscaleRight /></div>;
 }
 function UpscaleRight() {
   const u = make.useValue((m) => m.upscale), names = schemas.useValue((s) => s.txt2img?.lists.upscalers) ?? [], choices = names.map((n): Choice => [n, n]);
@@ -206,7 +183,7 @@ function UpscaleRight() {
   // The one shown is the one used: nothing was chosen yet, so the best there is stands in.
   useEffect(() => { if (!u.first && first !== 'None') setUp({ first }); }, [u.first, first]);
   return (
-    <div className="scroll" style={{ paddingTop: 4 }}>
+    <div style={{ paddingTop: 18 }}>
       <Seg label="How much larger" items={[['By times', 'by'], ['To a size', 'to']]} value={u.toSize ? 'to' : 'by'} set={(v) => setUp({ toSize: v === 'to' })} />
       {u.toSize ? <><Numbered first label="Width" value={u.width} min={64} max={8192} step={64} set={(width) => setUp({ width })} /><Numbered label="Height" value={u.height} min={64} max={8192} step={64} set={(height) => setUp({ height })} /><Line title="Crop to fit" sub="Off, the picture keeps its shape inside that size" on={u.crop} set={(crop) => setUp({ crop })} /></>
         : <Numbered first label="Times" value={u.by} min={1} max={8} step={0.05} set={(by) => setUp({ by })} />}

@@ -10,19 +10,19 @@ import { added, applyInfo, coreValue, make, schemas, setCore, undoable, useCore 
 import { pieces } from '@/lib/prompt';
 import type { Tab } from '@/lib/types';
 import { num, plain } from '@/lib/words';
-import { IconButton, Press, T } from '@/ui/parts';
+import { Icon, IconButton, Press, T } from '@/ui/parts';
 import { tell } from '@/ui/say';
 import { GUTTER, useC } from '@/ui/theme';
 
 import { Used } from './loras';
 
 /** A prompt with its LoRAs as names and weights in place of <lora:…:…>. */
-export function Prompt({ text, lines, empty }: { text: string; lines?: number; empty: string }) {
-  const c = useC();
-  if (!text.trim()) return <T v="body" color={c.mute}>{empty}</T>;
+export function Prompt({ text, lines, empty, large }: { text: string; lines?: number; empty: string; large?: boolean }) {
+  const c = useC(), v = large ? 'edit' : 'body';
+  if (!text.trim()) return <T v={v} color={c.mute}>{empty}</T>;
   return (
-    <T v="body" numberOfLines={lines}>
-      {pieces(text).map((p) => (p.lora ? <T key={p.at} v="body" color={c.act} style={{ fontFamily: 'Archivo-Medium', backgroundColor: c.mark }}>{` ${plain(p.lora.name)} ${num(p.lora.weight)} `}</T> : p.text))}
+    <T v={v} numberOfLines={lines}>
+      {pieces(text).map((p) => (p.lora ? <T key={p.at} v={v} color={c.act} style={{ fontFamily: 'Archivo-Medium', backgroundColor: c.mark }}>{`\u00a0${plain(p.lora.name).replace(/ /g, '\u00a0')}\u00a0${num(p.lora.weight)}\u00a0`}</T> : p.text))}
     </T>
   );
 }
@@ -51,9 +51,9 @@ export function PromptBox({ tab }: { tab: Tab }) {
   const open = () => go({ pathname: '/prompt', params: { tab, which: 'prompt' } });
   return (
     <>
-      <View style={[s.box, { backgroundColor: c.up }]}>
-        <Press onPress={open} dim={0.75} accessibilityLabel={text ? `Prompt: ${text}` : 'Write a prompt'} style={{ paddingHorizontal: 16, paddingTop: 14, minHeight: 88 }}>
-          <Prompt text={text} lines={9} empty="Say what to make" />
+      <View>
+        <Press onPress={open} dim={0.75} accessibilityLabel={text ? `Prompt: ${text}` : 'Write a prompt'} style={{ paddingHorizontal: GUTTER, paddingTop: 12, paddingBottom: 14, minHeight: 168 }}>
+          <Prompt large text={text} lines={14} empty="Say what to make" />
           {styles.length ? <T v="small" color={c.act} style={{ marginTop: 6 }}>{styles.join(', ')}</T> : null}
         </Press>
         {ADDONS.map((a) => (a.InPrompt ? <a.InPrompt key={a.script} tab={tab} /> : null))}
@@ -72,20 +72,20 @@ export function PromptBox({ tab }: { tab: Tab }) {
   );
 }
 
-/** What to keep out, in a box of its own right under the prompt. */
+/** What to keep out: a line under the prompt, and its own page when touched. */
 function Negative({ tab }: { tab: Tab }) {
   const c = useC();
   const text = String(useCore(tab, 'negative_prompt').value ?? '');
   return (
-    <Press onPress={() => go({ pathname: '/prompt', params: { tab, which: 'negative_prompt' } })} dim={0.75} accessibilityLabel={text.trim() ? `Negative prompt: ${text}` : 'Write a negative prompt'} style={[s.neg, { backgroundColor: c.up }]}>
-      <T v="label">Negative</T>
-      <Prompt text={text.trim().replace(/\s+/g, ' ')} lines={3} empty="Say what to keep out" />
+    <Press onPress={() => go({ pathname: '/prompt', params: { tab, which: 'negative_prompt' } })} dim={0.75} accessibilityLabel={text.trim() ? `Negative prompt: ${text}` : 'Write a negative prompt'} style={[s.neg, { borderTopColor: c.line }]}>
+      <T v="strong">Negative</T>
+      <T v="text" numberOfLines={1} color={c.mute} style={{ flex: 1 }}>{text.trim().replace(/\s+/g, ' ') || 'Nothing to keep out'}</T>
+      <Icon name="caret-right" size={18} color={c.mute} />
     </Press>
   );
 }
 
 const s = StyleSheet.create({
-  box: { marginHorizontal: GUTTER, marginTop: 14, borderRadius: 14 },
-  tools: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6, paddingBottom: 3 },
-  neg: { marginHorizontal: GUTTER, marginTop: 10, borderRadius: 14, paddingHorizontal: 16, paddingTop: 11, paddingBottom: 14, gap: 4, minHeight: 76 },
+  tools: { flexDirection: 'row', alignItems: 'center', marginLeft: GUTTER - 11, marginRight: GUTTER - 10 },
+  neg: { marginHorizontal: GUTTER, borderTopWidth: 1, minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 14 },
 });

@@ -3,7 +3,7 @@ import { beforeEach, test } from 'node:test';
 
 // make.ts first, as in the app: it's what loads the add-ons.
 import { imagePayloads, make, payload, schemas, scriptOf, setArgs, setCore, setDraft } from '../src/lib/make.ts';
-import { SCRIPT, joinScene, keep, reuse, scenes, takeOver } from '../src/addons/inigo/state.ts';
+import { SCRIPT, joinScene, keep, reuse, sceneIn, scenes, takeOver } from '../src/addons/inigo/state.ts';
 import type { Field, Schema, Script } from '../src/lib/types.ts';
 
 const f = (label: string, value: unknown, more = {}) => ({ label, type: 'checkbox', value, ...more }) as unknown as Field;
@@ -120,4 +120,12 @@ test('with two people in the prompt, ADetailer goes over both faces', () => {
     return (always(payload('txt2img')).adetailer!.args[2] as { ad_mask_k: number }).ad_mask_k;
   };
   assert.deepEqual([top('1girl, a fox', 1), top('1girl, 1boy, a fox', 1), top('3girls', 1), top('6+girls', 1), top('2girls', 0)], [1, 2, 3, 6, 0]);
+});
+
+test('the scene is what Forge added around your words', () => {
+  assert.equal(sceneIn('a lighthouse, 1girl, park', 'a lighthouse, '), '1girl, park');
+  assert.equal(sceneIn('2girls, talking, a lighthouse, red_hair, park', 'a lighthouse'), '2girls, talking, red_hair, park'); // two people come first
+  assert.equal(sceneIn('1girl, park', ''), '1girl, park');
+  assert.equal(sceneIn('a lighthouse, sea', '', 'a lighthouse, sea'), ''); // made with the switch off: nothing was written
+  assert.equal(sceneIn('1girl, park', 'a lighthouse'), '');
 });

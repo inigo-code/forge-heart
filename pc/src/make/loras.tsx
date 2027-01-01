@@ -10,6 +10,7 @@ import { num, plain } from '@/lib/words';
 import { shelf } from '~/models';
 import { ui } from '~/state';
 import { Img, cardUrl } from '~/ui/files';
+import { Mark } from '~/ui/glow';
 import { Find, I, IB } from '~/ui/parts';
 import { Pop } from '~/ui/pick';
 import { Exact } from '~/ui/rule';
@@ -27,10 +28,10 @@ export function Used({ tab }: { tab: Tab }) {
       {mine.map((l) => {
         const k = cardOf(all, l.name), name = plain(l.name), by = (d: number) => () => set(setLora(text, l.name, Math.round((l.weight + d) * 100) / 100));
         return (
-          <div key={l.name}>
+          <div key={l.name} className={all?.length && !k ? 'gone' : ''}>
             <button type="button" className="to" title={k ? `See ${name} on Models` : undefined} disabled={!k} onClick={() => { shelf.set({ kind: 'loras', folder: '', base: '', name: k!.name }); ui.set({ view: 'models' }); }}>
-              <span className="pic"><I n="cube" />{k?.preview ? <Img src={cardUrl('loras', k.name, 160)} /> : null}</span>
-              <span className="grow"><b className="cut">{name}</b>{all?.length && !k ? <small className="cut bad">Not on your PC</small> : k?.base ? <small className="cut">{k.base}</small> : null}</span>
+              <span className="pic">{k?.preview ? <Img src={cardUrl('loras', k.name, 160)} /> : <Mark name={name} />}</span>
+              <b className={`cut ${all?.length && !k ? 'bad' : ''}`}>{name}</b>{all?.length && !k ? <small className="bad">Not on your PC</small> : null}
             </button>
             <IB icon="minus" bold size={14} label={`${name}, less`} disabled={l.weight <= -4} onClick={by(-0.05)} />
             <Exact label={`${name}, weight`} value={l.weight} min={-4} max={4} set={(w) => set(setLora(text, l.name, w))} />
@@ -83,7 +84,7 @@ function Wall({ tab, all, onClose }: { tab: Tab; all: Card[]; onClose: () => voi
       <div className="wall scroll" ref={box} role="group" aria-label="LoRAs" onScroll={(e) => { const b = e.currentTarget; if (b.scrollHeight - b.scrollTop - b.clientHeight < 600 && room < shown.length) setRoom(room + STEP); }}>
         {shown.slice(0, room).map((k, n) => {
           const w = on.get(k.name.toLowerCase()), name = plain(k.name);
-          return <button type="button" key={k.name} data-n={n} tabIndex={-1} className={n === at ? 'at' : ''} aria-pressed={w !== undefined} title={name} onClick={() => flip(k)}><span className="pic"><I n="cube" />{k.preview ? <Img src={cardUrl('loras', k.name)} /> : null}</span><b className="cut">{name}</b><small className={`cut ${w === undefined ? '' : 'lit'}`}>{w === undefined ? (k.base ?? '') : `In your prompt at ${num(w)}`}</small></button>;
+          return <button type="button" key={k.name} data-n={n} tabIndex={-1} className={n === at ? 'at' : ''} aria-pressed={w !== undefined} title={name} onClick={() => flip(k)}><span className="pic">{k.preview ? <Img src={cardUrl('loras', k.name)} /> : <Mark name={name} />}</span><b className="cut">{name}</b><small className={`cut ${w === undefined ? '' : 'lit'}`}>{w === undefined ? (k.base ?? '') : `In use at ${num(w)}`}</small></button>;
         })}
         {shown.length ? null : <small style={{ gridColumn: '1 / -1', padding: '4px 4px 12px' }}>Nothing by that name</small>}
       </div>

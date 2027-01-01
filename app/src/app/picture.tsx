@@ -92,7 +92,7 @@ export default function OnePicture() {
         <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 28 }} showsVerticalScrollIndicator={false}>
           {now.video ? <Actions items={[{ icon: 'share-network', label: 'Share', onPress: () => send(seen) }, { icon: 'trash', label: 'Delete', onPress: drop }]} /> : (
             <Actions items={[
-              { icon: 'arrow-counter-clockwise', label: 'Use again', onPress: () => again(seen) }, { icon: 'paint-brush', label: 'To Image', onPress: () => toImage(seen) }, { icon: 'frame-corners', label: 'Upscale', onPress: () => toUpscale(seen) },
+              { icon: 'arrow-counter-clockwise', label: 'Reuse', onPress: () => again(seen) }, { icon: 'paint-brush', label: 'To Image', onPress: () => toImage(seen) }, { icon: 'frame-corners', label: 'Upscale', onPress: () => toUpscale(seen) },
               { icon: 'download-simple', label: 'Save', onPress: () => keep(seen) }, { icon: 'share-network', label: 'Share', onPress: () => send(seen) }, { icon: 'trash', label: 'Delete', onPress: drop },
             ]} />
           )}

@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 
 import { readInfo } from '@/lib/infotext';
-import { busy, forgetJob, jobs, stopJob, takenOut } from '@/lib/jobs';
+import { busy, forgetJob, jobs, stopJob, takenOut, useBefore } from '@/lib/jobs';
 import { useGone } from '@/lib/latest';
 import { make, setPictures, useCore } from '@/lib/make';
 import { forgeOn, link } from '@/lib/pc';
@@ -15,6 +15,7 @@ import { left as leftOn, ui } from '~/state';
 import { Canvas, Compare } from '~/ui/canvas';
 import type { Tool } from '~/ui/canvas';
 import { Img, addPictures, drag, fileUrl, sourceUrl } from '~/ui/files';
+import { useLight } from '~/ui/glow';
 import { comeIn } from '~/ui/motion';
 import { B, I, IB, Miss, Seg, Spin } from '~/ui/parts';
 import { Menu } from '~/ui/pick';
@@ -48,11 +49,13 @@ const badKey = (j: Job) => `job:${j.id}`;
 const sayGone = () => tell('The picture that was here is no longer on this PC');
 export function Stage() {
   const page = make.useValue((m) => m.page), sources = make.useValue((m) => m.pictures), ups = make.useValue((m) => m.upscale.pictures), paint = ui.useValue((u) => u.paint), picked = ui.useValue((u) => u.picked);
-  const live = jobs.useValue((j) => j.list.find((x) => x.state === 'working') ?? j.list.filter((x) => x.state === 'queued').at(-1) ?? null), latest = jobs.useValue((j) => j.list.find((x) => !busy(x) && !takenOut(x)) ?? null), bad = jobs.useValue((j) => (picked?.startsWith('job:') ? j.list.find((x) => badKey(x) === picked) ?? null : null)), on = link.useValue(forgeOn);
+  const live = jobs.useValue((j) => j.list.find((x) => x.state === 'working') ?? j.list.filter((x) => x.state === 'queued').at(-1) ?? null), latest = jobs.useValue((j) => j.list.find((x) => !busy(x) && !takenOut(x)) ?? null), bad = jobs.useValue((j) => (picked?.startsWith('job:') ? j.list.find((x) => badKey(x) === picked) ?? null : null)), on = link.useValue(forgeOn), beside = ui.useValue((u) => u.panel.length > 0);
   const made = useMade(), one = made.find((p) => p.key === picked) ?? (live ? null : made[0] ?? null);
   const seed = one?.info ? Number(readInfo(one.info).values.Seed) : NaN;
   useEffect(() => { if (Number.isInteger(seed) && seed >= 0 && make.get().lastSeed !== seed) make.set({ lastSeed: seed }); }, [seed]);
   useGone(sayGone);
+  const seen = jobs.useValue((s) => (live && !one && s.now?.id === live.id ? s.now.preview : null));
+  useLight('make', one ? fileUrl(one.key, 240) : seen);
   if (page === 'image' && !sources.length) return <div className="st"><div className="see"><div className="fit"><Miss icon="image" title="Choose a picture to start from" text="Redraw it, repaint a part of it, or sketch over it. You can also drop one here."><B q icon="image" onClick={() => addPictures(setPictures)}>Choose a picture</B><Latest onPick={(p) => setPictures([p])} /></Miss></div></div></div>;
   if (page === 'image' && paint) return <Painting />;
   if (page === 'upscale' && paint && ups[0] && !live) return <div className="st"><div className="see"><Canvas source={ups[0]} strokes={[]} /></div><div className="dn"><div className="w"><p><b>{ups.length > 1 ? `The first of ${many(ups.length, 'picture')}` : 'Ready to enlarge'}</b><small>{`${ups[0].width} × ${ups[0].height}`}</small></p></div></div></div>;
@@ -60,8 +63,9 @@ export function Stage() {
   const wrong = bad ?? (!picked && !live && latest && !latest.images.length && (latest.state === 'failed' || latest.state === 'stopped') ? latest : null);
   // With Forge off, what waits stands in the strip, and here is what to press.
   const idle = live?.state === 'queued' && !on;
+  const shape = one ? one.width / one.height : live ? (live.width ?? 1) / (live.height ?? 1) : 1;
   return (
-    <div className="st">
+    <div className={`st ${shape < 1.02 && (one || live) && !wrong ? 'stand' : ''} ${beside || page === 'image' ? '' : 'lone'}`}>
       {page === 'image' && sources.length === 1 ? <div className="tb"><PaintOrResult /></div> : null}
       {wrong ? <Wrong job={wrong} live={idle ? null : live} /> : idle && !one ? <Nothing /> : live && !one ? <Live job={live} /> : one ? <Done p={one} all={made} live={idle ? null : live} /> : <Nothing />}
     </div>
@@ -93,13 +97,13 @@ export function useHeat(job: Job | null) {
   // Nor does it empty at the end, while Forge finishes the picture and says nothing.
   useEffect(() => setMost((m) => (m.id !== id || part > m.at || (part > 0 && m.at - part > 0.5) ? { id, at: part } : m)), [id, part]);
   const queued = job?.state === 'queued', stuck = queued ? held(status, true) : null, steps = p?.steps ?? 0, on = !queued && part > 0 && steps > 0, extras = job?.kind === 'extras', begun = jobs.useValue((s) => !!job && s.now?.id === job.id && s.now.begun);
-  const rest = stuck ? stuck.text : queued ? null : on ? (p?.eta != null ? left(p.eta) : 'Working out how long it takes') : begun ? 'A few seconds left' : extras ? 'Large pictures take a minute or two' : 'Loading the model can take a minute';
+  const before = useBefore(job), rest = stuck ? stuck.text : queued ? null : on ? (p?.eta != null ? left(p.eta) : 'Working out how long it takes') : begun ? 'A few seconds left' : extras ? 'Large pictures take a minute or two' : before;
   return {
+    step: on ? Math.min(steps, (p?.step ?? 0) + 1) : 0, steps, big: extras ? 'Upscaling' : 'Making your picture',
     at: most.id === id ? most.at * 100 : 0, title: stuck ? stuck.title : queued ? 'Waiting its turn' : extras ? 'Upscaling' : on ? `Step ${Math.min(steps, (p?.step ?? 0) + 1)} of ${steps}` : begun ? 'Finishing' : 'Getting ready',
     text: [rest, (p?.rounds ?? 0) > 1 ? `part ${(p?.round ?? 0) + 1} of ${p?.rounds}` : null, waiting && !queued ? `${waiting} waiting` : null].filter(Boolean).join(', '),
   };
 }
-const LiveBar = ({ job }: { job: Job }) => <Bar at={useHeat(job).at} />;
 export const Bar = ({ at }: { at: number }) => <div className={`bar ${at ? '' : 'none'}`} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(at)} style={{ '--p': `${at}%` } as React.CSSProperties} />;
 /** The picture so far. Each new look at it comes in over the last one, and the last of them waits under the finished picture. */
 const formed = { id: '', src: '' };
@@ -114,13 +118,13 @@ function Live({ job }: { job: Job }) {
   return (
     <>
       <div className="see"><div className="fit">{preview ? <div className="shot" style={{ aspectRatio: `${w}/${t}`, width: `min(100cqw, ${(w / t) * 100}cqh)` }}><Forming key={job.id} id={job.id} src={preview} /></div> : <div className="off"><I n="hammer" f="fill" /></div>}</div></div>
-      <div className="dn"><Bar at={h.at} /><div className="w"><p><b>{h.title}</b><small className="cut">{h.text}</small></p>{job.state === 'working' && job.count > 1 ? <B onClick={act(job.id, 'skip')}>Skip</B> : null}{job.state === 'queued' ? <B icon="x" onClick={() => void takeOut(job)}>Take it out</B> : <B icon="stop" fill onClick={act(job.id, 'stop')}>Stop</B>}</div></div>
+      <div className="dn"><div className="w">{h.step ? <span className="stp" aria-hidden>{h.step}<small>of {h.steps}</small></span> : null}<p><b>{h.step ? h.big : h.title}</b><small className="cut">{h.text}</small></p>{job.state === 'working' && job.count > 1 ? <B onClick={act(job.id, 'skip')}>Skip</B> : null}{job.state === 'queued' ? <B icon="x" onClick={() => void takeOut(job)}>Take it out</B> : <B icon="stop" fill onClick={act(job.id, 'stop')}>Stop</B>}</div></div>
     </>
   );
 }
 function Wrong({ job, live }: { job: Job; live: Job | null }) {
   const [title, text] = job.state === 'stopped' ? ['Stopped', 'Nothing was kept from this one.'] : jobProblem(job.problem);
-  return <><div className="see"><div className="fit"><Miss icon={job.state === 'stopped' ? 'stop-circle' : 'warning'} title={title} text={text}><div style={{ display: 'flex', gap: 10 }}>{job.asked ? <><B l onClick={() => void tryAgain(job)}>Try again</B><B q onClick={() => void changeIt(job)}>Change it</B></> : null}<B q onClick={() => void forgetJob(job.id).then(() => ui.set({ picked: null })).catch(tellProblem)}>Clear it</B></div></Miss></div></div>{job.prompt || live ? <div className="dn">{live ? <LiveBar job={live} /> : null}<div className="w"><p><small className="two-lines">{job.prompt}</small></p>{live ? <B onClick={() => ui.set({ picked: null })}>Show the one being made</B> : null}</div></div> : null}</>;
+  return <><div className="see"><div className="fit"><Miss icon={job.state === 'stopped' ? 'stop-circle' : 'warning'} title={title} text={text}><div style={{ display: 'flex', gap: 10 }}>{job.asked ? <><B l onClick={() => void tryAgain(job)}>Try again</B><B q onClick={() => void changeIt(job)}>Change it</B></> : null}<B q onClick={() => void forgetJob(job.id).then(() => ui.set({ picked: null })).catch(tellProblem)}>Clear it</B></div></Miss></div></div>{job.prompt || live ? <div className="dn"><div className="w"><p><small className="two-lines">{job.prompt}</small></p>{live ? <B onClick={() => ui.set({ picked: null })}>Show the one being made</B> : null}</div></div> : null}</>;
 }
 function Done({ p, all, live }: { p: Made; all: Made[]; live: Job | null }) {
   const source = p.job.source, fav = stars.useValue((s) => isFav(p, s)), [compare, setCompare] = useState(true), [lost, setLost] = useState('');
@@ -132,15 +136,13 @@ function Done({ p, all, live }: { p: Made; all: Made[]; live: Job | null }) {
       <div className="see" {...drag(p)}>
         {sides ? <><Compare a={a} b={fileUrl(p.key)} ratio={p.width / p.height} /><Img src={a} style={{ display: 'none' }} onGone={() => setLost(a)} /></> : <Canvas source={{ ref: { key: p.key }, width: p.width, height: p.height }} strokes={[]} under={formed.id === p.job.id && p.job.images.length === 1 ? formed.src : fileUrl(p.key, 240)} onOpen={() => openViewer(all, p.key)} />}
       </div>
-      {group.length > 1 ? <div style={{ display: 'flex', gap: 8, justifyContent: 'center', padding: '0 16px 14px', flex: 'none' }}>{group.map((g) => <button type="button" key={g.key} className="t" aria-current={g.key === p.key} aria-label="Look at this one" style={{ width: 54, height: 54 }} onClick={() => ui.set({ picked: g.key })}><Img src={fileUrl(g.key, 240)} /></button>)}</div> : null}
+      {group.length > 1 ? <div className="grp" style={{ display: 'flex', gap: 8, justifyContent: 'center', padding: '0 16px 14px', flex: 'none' }}>{group.map((g) => <button type="button" key={g.key} className="t" aria-current={g.key === p.key} aria-label="Look at this one" style={{ width: 54, height: 54 }} onClick={() => ui.set({ picked: g.key })}><Img src={fileUrl(g.key, 240)} /></button>)}</div> : null}
       <div className="dn">
-        {live ? <LiveBar job={live} /> : null}
+        
         <div className="w">
           <p><b>{sides ? 'Before and after' : time ? `Finished in ${time}` : 'Finished'}</b><small className="cut" title={facts}>{sides && time ? `Took ${time}, ${facts}` : facts}</small></p>
           {live ? <B onClick={() => ui.set({ picked: null })}>Show the one being made</B> : p.job.kind === 'extras' ? <>{source && lost !== a ? <IB icon="square-split-horizontal" label="Before and after" on={compare} onClick={() => setCompare(!compare)} /> : null}<B icon="folder-open" onClick={() => show({ key: p.key })}>Show in folder</B></> : <><B icon="paint-brush" onClick={() => void toImage(p)}>To Image</B><B icon="frame-corners" onClick={() => void toUpscale(p)}>Upscale</B></>}
-          <IB icon="star" label={fav ? 'Take out of Favourites' : 'Add to Favourites'} aria-pressed={fav} fill={fav} lit={fav} onClick={() => void favourite([p], !fav)} />
-          <IB icon="arrows-out" label="Fill the window" onClick={() => openViewer(all, p.key)} />
-          <Menu icon="dots-three-outline" label="More" items={[...(p.job.asked ? [{ label: 'Make another', icon: 'arrows-clockwise', on: () => void tryAgain(p.job) }] : []), ...pictureMenu(p)]} />
+          <span className="ics"><IB icon="star" label={fav ? 'Take out of Favourites' : 'Add to Favourites'} aria-pressed={fav} fill={fav} lit={fav} onClick={() => void favourite([p], !fav)} /><IB icon="arrows-out" label="Fill the window" onClick={() => openViewer(all, p.key)} /><Menu icon="dots-three-outline" label="More" items={[...(p.job.asked ? [{ label: 'Make another', icon: 'arrows-clockwise', on: () => void tryAgain(p.job) }] : []), ...pictureMenu(p)]} /></span>
         </div>
       </div>
     </>
@@ -179,7 +181,7 @@ function Painting() {
 }
 function Under({ title, text }: { title: string; text: string }) {
   const live = jobs.useValue((j) => j.list.find((x) => x.state === 'working') ?? null);
-  return <div className="dn">{live ? <LiveBar job={live} /> : null}<div className="w"><p><b>{title}</b><small className="cut">{text}</small></p>{live ? <B onClick={() => ui.set({ paint: false, picked: null })}>Show the one being made</B> : null}</div></div>;
+  return <div className="dn"><div className="w"><p><b>{title}</b><small className="cut">{text}</small></p>{live ? <B onClick={() => ui.set({ paint: false, picked: null })}>Show the one being made</B> : null}</div></div>;
 }
 
 const phone = (j: Job) => (j.by && j.by.id !== 'pc' ? <span className="ph1" title={`From ${j.by.name}`}><I n="device-mobile" /></span> : null);

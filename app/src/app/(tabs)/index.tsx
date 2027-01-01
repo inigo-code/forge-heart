@@ -13,6 +13,8 @@ import { offerTelling } from '@/lib/telling';
 import type { Job } from '@/lib/types';
 import { finishTyping } from '@/lib/typing';
 import { many } from '@/lib/words';
+import { useLight } from '@/ui/glow';
+import { Bench } from '@/ui/make/bench';
 import { Heat } from '@/ui/make/heat';
 import { ModelBar } from '@/ui/make/head';
 import { ImagePage } from '@/ui/make/image';
@@ -21,7 +23,7 @@ import { Extensions } from '@/ui/make/rows';
 import { Tray } from '@/ui/make/tray';
 import { UpscalePage } from '@/ui/make/upscale';
 import { Work } from '@/ui/make/work';
-import { Button, Empty, Foot, Page, Press, Scroll, Seg, Wait } from '@/ui/parts';
+import { Empty, Foot, Page, Press, Scroll, Strike, Wait, Words } from '@/ui/parts';
 import { PowerButton } from '@/ui/power';
 import { tell, tellProblem } from '@/ui/say';
 import { useC } from '@/ui/theme';
@@ -62,7 +64,7 @@ function Last() {
   const last = jobs.useValue(useShallow((j) => { for (const x of j.list) { const p = x.ended ? x.images.find((i) => !out.has(i.key)) : undefined; if (p) return { id: x.id, key: p.key }; } return { id: '', key: '' }; }));
   if (!last.key) return null;
   return (
-    <Press dim={0.75} onPress={() => jobs.set({ shown: last.id, follow: false })} accessibilityLabel="Show the picture made last" style={{ width: 56, borderRadius: 12, overflow: 'hidden', backgroundColor: c.low }}>
+    <Press dim={0.75} onPress={() => jobs.set({ shown: last.id, follow: false })} accessibilityLabel="Show the picture made last" style={{ width: 60, borderRadius: 16, overflow: 'hidden', backgroundColor: c.low }}>
       <Image source={pictureOf(last.key, 240)} style={{ flex: 1 }} contentFit="cover" transition={160} />
     </Press>
   );
@@ -79,6 +81,8 @@ export default function Make() {
     const d = m.page === 'image' ? m.img2img : m.txt2img;
     return { page: m.page, n: Number(d.core.n_iter ?? 1) * Number(d.core.batch_size ?? 1), pictures: m.pictures.length, up: m.upscale.pictures.length, mode: m.mode };
   }));
+  const lastKey = jobs.useValue((j) => j.list.find((x) => x.ended && x.images.length)?.images[0]?.key ?? '');
+  useLight('make', shown ? null : lastKey);
   const [sending, setSending] = useState(false);
   const go = () => {
     setSending(true);
@@ -91,7 +95,7 @@ export default function Make() {
         <Work job={shown} onAgain={() => againJob(shown.id).catch(tellProblem)} />
       ) : (
         <>
-          <Seg items={PAGES} value={page} onChange={(p) => make.set({ page: p })} />
+          <Words items={PAGES} value={page} onChange={(p) => make.set({ page: p })} />
           {!known ? (
             <View style={{ flex: 1, justifyContent: 'center' }}>
               {on && !problem ? <Wait /> : problem && on ? <Empty title="Forge’s controls didn’t arrive" text="It may still be busy starting." action="Try again" onAction={() => void readSchemas(true)} /> : <Empty title={starting ? 'Forge is starting' : 'Forge is off'} text={starting ? 'Its controls appear here in a minute or two.' : 'Its controls appear here once it has started for the first time.'} />}
@@ -101,9 +105,7 @@ export default function Make() {
               {page === 'text' ? (
                 <>
                   <PromptBox tab="txt2img" />
-                  <Tray tab="txt2img" />
-                  <View style={{ height: 1 }} />
-                  <Extensions tab="txt2img" />
+                  <Bench><Tray tab="txt2img" /><Extensions tab="txt2img" /></Bench>
                 </>
               ) : page === 'image' ? <ImagePage /> : <UpscalePage />}
             </Scroll>
@@ -114,7 +116,7 @@ export default function Make() {
                 {running ? <Heat job={running} small /> : null}
                 <View style={{ flexDirection: 'row', gap: 12 }}>
                   <Last />
-                  <Button label={label(parts)} onPress={go} busy={sending} disabled={!known} style={{ flex: 1 }} />
+                  <Strike label={label(parts)} onPress={go} busy={sending} disabled={!known} style={{ flex: 1 }} />
                 </View>
               </View>
             ) : (

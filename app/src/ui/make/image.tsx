@@ -19,6 +19,7 @@ import { Button, Icon, IconButton, Press, T } from '@/ui/parts';
 import { tell } from '@/ui/say';
 import { GUTTER, useC } from '@/ui/theme';
 
+import { Bench } from './bench';
 import { PromptBox } from './prompt';
 import { Extensions } from './rows';
 import { Tray } from './tray';
@@ -45,7 +46,7 @@ export function ImagePage() {
   const one = pictures[0];
   useGone(sayGone);
   const change = () => getPicture({ many: mode === 'img2img', onPick: setPictures });
-  if (!one) return <><Choose onPress={change} onPick={(p) => setPictures([p])} text="Redraw it, repaint a part of it, or sketch over it." /><PromptBox tab="img2img" /><Tray tab="img2img" /><Extensions tab="img2img" /></>;
+  if (!one) return <><Choose onPress={change} onPick={(p) => setPictures([p])} text="Redraw it, repaint a part of it, or sketch over it." /><PromptBox tab="img2img" /><Bench><Tray tab="img2img" /><Extensions tab="img2img" /></Bench></>;
 
   const batch = pictures.length > 1;
   const paints = !batch && (mode === 'sketch' || mode === 'inpaint' || mode === 'inpaint_sketch');
