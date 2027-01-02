@@ -1,6 +1,6 @@
 {
   "name": "forge-heart-pc",
-  "version": "1.3.18",
+  "version": "1.3.21",
   "private": true,
   "type": "module",
   "scripts": {

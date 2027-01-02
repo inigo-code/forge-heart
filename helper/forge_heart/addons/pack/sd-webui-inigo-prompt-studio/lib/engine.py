@@ -247,6 +247,7 @@ _FINAL_COLOR_RE = re.compile(
     r"^(rainbow|colorful|vibrant_colors|pastel_colors|soft_colors|"
     r"(red|pink|blue|green|yellow|purple|orange|aqua|gradient)_background)$"
 )
+_FINAL_SEVERAL_RE = re.compile(r"^(([2-9]|\d{2,})\+?(girls|boys)|multiple_(girls|boys))$")
 _FINAL_HAIR_RE = re.compile(r"_hair$|^(hime_cut|twintails|ponytail|braid|bangs|ahoge|sidelocks|long_sidelocks|hair_bun|double_bun)$")
 
 
@@ -273,7 +274,8 @@ def _sink_quality(tags: list[str]) -> list[str]:
     k = keys()
     if any(_FINAL_MONO_RE.match(x) for x in k) and any(_FINAL_COLOR_RE.match(x) for x in k):
         drop(_FINAL_COLOR_RE)
-    if "bald" in keys():
+    # One bald person doesn't take the other one's hair.
+    if "bald" in keys() and not any(_FINAL_SEVERAL_RE.match(x) for x in keys()) and len({"1girl", "1boy"} & set(keys())) < 2:
         drop(_FINAL_HAIR_RE)
     head: list[str] = []
     rating: list[str] = []
@@ -1503,7 +1505,9 @@ REAL_GARMENT_RE = re.compile(
     r"shorts|leotard|kimono|yukata|uniform|robe|towel|lingerie|\bbra\b|bodysuit|vest|"
     r"serafuku|china_dress|qipao|maid|cheerleader|jersey|raincoat|hakama|apron|"
     r"cardigan|camisole|tank_top|crop_top|t-shirt|suit|armor|cloak|cape|loincloth|kigurumi|tabard|"
-    r"pajamas|nightgown|sleepwear"
+    r"pajamas|nightgown|sleepwear|"
+    r"hanfu|haori|shihakusho|tunic|overalls|gakuran|cassock|dougi|(?:^|_)gi$|magical_girl|costume|_outfit$|"
+    r"turtleneck|gothic_lolita|blazer|breastplate|(?:japanese|chinese|korean|egyptian|tactical|biker|traditional|arabian)_clothes"
 )
 _IDENTITY_KEEP = {
     "glasses",
@@ -1588,7 +1592,7 @@ def strip_canon_costume_clash(tags: list[str]) -> list[str]:
     """
     out = list(tags or [])
     if any(_ALT_BEATS_COSTUME_RE.search(norm_tag(t)) for t in out):
-        out = [t for t in out if keep_role_tag(t) or dress_fabric_keep(t, out) or not is_costume_signature(t)]
+        out = [t for t in out if keep_role_tag(t) or dress_fabric_keep(t, out) or norm_tag(t) in _OWN_CLOTHES or not is_costume_signature(t)]
     armor_piece = re.compile(r"^(armor|plate_armor|knight_armor)$|_armor$")
     if any(armor_piece.search(norm_tag(t)) for t in out):
         return out
@@ -1653,6 +1657,15 @@ def set_outfit_scope(scope: str = "") -> None:
         _CURRENT_OUTFIT_SCOPE = ""
     else:
         _CURRENT_OUTFIT_SCOPE = s
+
+
+_OWN_CLOTHES: set[str] = set()
+
+
+def set_own_clothes(tags=()) -> None:
+    """The clothes a character is known for, while they wear them: the picture model knows their colours better than we do."""
+    global _OWN_CLOTHES
+    _OWN_CLOTHES = {norm_tag(t) for t in tags or ()}
 
 
 def current_outfit_scope() -> str:
@@ -2446,7 +2459,7 @@ def colorize_garments_off_palette(tags: list[str], avoid: set[str], seed: str = 
         if keep_role_tag(t):
             out.append(t)
             continue
-        if k in {"jeans", "denim_jacket", "denim_skirt", "denim_shorts"}:
+        if k in {"jeans", "denim_jacket", "denim_skirt", "denim_shorts"} or k in _OWN_CLOTHES:
             out.append(t)
             continue
         if is_access_state(k):

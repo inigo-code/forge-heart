@@ -23,7 +23,7 @@
   },
   {
    "tags": [
-    "talking"
+    "facing_another"
    ],
    "on": [
     "stand",
@@ -215,7 +215,8 @@
   },
   {
    "tags": [
-    "talking"
+    "facing_another",
+    "side-by-side"
    ],
    "on": [
     "stand",
@@ -226,7 +227,8 @@
   },
   {
    "tags": [
-    "laughing"
+    "laughing",
+    "side-by-side"
    ],
    "on": [
     "stand",
@@ -323,5 +325,14 @@
   "chibi"
  ],
  "colour": "^((light|dark)_)?(black|white|blonde|brown|red|blue|green|pink|purple|aqua|silver|grey|gray|orange|yellow|turquoise|golden|amber|violet)_(hair|eyes)$",
- "wear": "^(?!.*(bikini|swim|body|bunny|cat|plug|micro|sheer|latex|skin))(.+_)?(dress|uniform|suit|gi|kimono|jacket|coat|shirt|sweater|robes?|armor|cloak|vest|hoodie|haori|hakama|tunic|pants|jeans|skirt|blouse|t-shirt)$"
+ "body": "(^|_)(hair|eyes|eye|skin|ears|tail|wings|horns|ponytail|braid|twintails|ahoge|bangs|freckles|bun|abs)$",
+ "build": "(^|_)(skin|breasts|hips|waist|thighs|chest|pectorals)$|^(athletic|muscular|toned|abs|slim|slender|curvy|plump|petite|tall|scar|freckles|mole|stubble|beard)$",
+ "figure": "(^|_)(breasts|hips|waist|thighs|chest|pectorals)$|^(athletic|muscular_female|toned|abs|slim|slender|curvy|plump|petite|scar|freckles|mole|stubble|beard)$",
+ "chest": "^(pectorals|abs)$",
+ "gear": "^(belt|utility_belt|backpack|pouch|fingerless_gloves|(.+_)?holster)$",
+ "suit": "(^|_)(bodysuit|jumpsuit|catsuit|plugsuit|costume|qipao|outfit|japanese_clothes)$",
+ "leotard": "(^|_)leotard$",
+ "hides": "^(from_behind|pov|over-the-shoulder_shot|top-down_bottom-up)$",
+ "apart": "^(pensive|melancholy|lonely|sad|bored|sleepy|waking_up)$",
+ "wear": "^(?!.*(bikini|swim|body|bunny|cat|plug|micro|sheer|latex|skin))(.+_)?(dress|uniform|suit|gi|kimono|jacket|coat|shirt|sweater|robes?|armor|cloak|vest|hoodie|haori|hakama|tunic|pants|jeans|skirt|blouse|t-shirt|tank_top|tube_top|miniskirt|shorts|turtleneck)$"
 }

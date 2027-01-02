@@ -12,6 +12,8 @@ and `_inigo_all_prompts`, then restore after setup_prompts() clones them.
 """
 from __future__ import annotations
 
+import re
+
 
 def prompts_collapsed(current, stored) -> bool:
     """True when Forge (or another script) cloned one prompt over unique rolls."""
@@ -349,6 +351,14 @@ def write_batch_slice(p, prompts, batch_number: int) -> None:
         if idx < len(all_n):
             negs[i] = all_n[idx]
     p.negative_prompts = negs
+
+
+def drop_networks(p) -> None:
+    """Take <lora:name:1> out of what the model is about to read, as Forge does. Writing the batch again had put it back, so the LoRA
+    worked and its name was read as words as well. What is saved with the picture comes from all_prompts and keeps it."""
+    prompts = getattr(p, "prompts", None)
+    for i, text in enumerate(prompts or []):
+        prompts[i] = re.sub(r"<\w+:[^>]+>", "", str(text))
 
 
 def _apply_styles(p, prompts, negatives):

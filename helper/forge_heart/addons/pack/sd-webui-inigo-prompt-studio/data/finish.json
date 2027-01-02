@@ -1,0 +1,112 @@
+{
+ "fabrics": {
+  "leather": [
+   "jacket",
+   "pants",
+   "skirt",
+   "boots",
+   "gloves",
+   "belt",
+   "coat",
+   "vest"
+  ],
+  "denim": [
+   "jacket",
+   "shorts",
+   "skirt"
+  ],
+  "fur": [
+   "coat",
+   "hat"
+  ],
+  "lace": [
+   "gloves",
+   "choker",
+   "dress"
+  ],
+  "silk": [],
+  "satin": [],
+  "velvet": [],
+  "wool": [],
+  "cotton": [],
+  "linen": [],
+  "knit": [],
+  "suede": [],
+  "corduroy": [],
+  "tweed": [],
+  "chiffon": [],
+  "spandex": [],
+  "nylon": [],
+  "latex": [],
+  "plaid": [
+   "skirt",
+   "shirt",
+   "scarf",
+   "jacket",
+   "vest",
+   "dress"
+  ],
+  "striped": [
+   "shirt",
+   "scarf",
+   "dress",
+   "sweater",
+   "necktie"
+  ]
+ },
+ "whole": "(^|_)(dress|gown|kimono|yukata|bodysuit|jumpsuit|robes?|hanfu|suit|uniform|gi|leotard|swimsuit|bikini|sundress|qipao|overalls|romper|dougi|toga|serafuku|furisode|techwear|catsuit|tuxedo|cheongsam|magical_girl|plugsuit|spacesuit|cassock|wetsuit|nightgown|pajamas|tracksuit|armor|costume|outfit|maid|miko|gothic_lolita|shihakusho|tunic|towel|straitjacket|apron)$|_(clothes)$",
+ "top": "(^|_)(shirt|t-shirt|blouse|sweater|hoodie|jacket|coat|cardigan|vest|crop_top|tank_top|turtleneck|camisole|sweatshirt|blazer|parka|poncho|corset|halterneck|tube_top|haori|sports_bra|polo_shirt|pullover|breastplate|bikini_top|sarashi)$",
+ "outer": "(^|_)(coat|jacket|cardigan|cape|cloak|blazer|haori|poncho|parka|vest)$",
+ "low": "(^|_)(skirt|pants|jeans|shorts|trousers|leggings|miniskirt|hakama|sweatpants|joggers|sarong|swim_trunks)$",
+ "worn": "(^|_)(gloves|boots|shoes|sneakers|loafers|heels|sandals|socks|kneehighs|thighhighs|pantyhose|legwear|scarf|belt|necktie|bowtie|ascot|cape|capelet|cloak|sash|obi|sleeves|suspenders|collared_shirt)$",
+ "shoes": "(^|_)(boots|shoes|sneakers|loafers|heels|sandals|socks|geta|tabi)$|^barefoot$",
+ "footwear": "(^|_)(boots|shoes|sneakers|loafers|heels|sandals|geta)$|^barefoot$",
+ "scant": "bikini|swimsuit|lingerie|(^|_)(bra|panties|underwear|sarashi|fishnets)$|cleavage|fabric|^(shiny_clothes|skin_tight|metal|torn_clothes)$",
+ "bare": "shirtless|topless|bare_(chest|pectorals)|open_clothes",
+ "water": "(^|_)(beach|pool|ocean|onsen|bath|bathtub|bathhouse|hot_spring|shower|underwater|swimming|water_park)$|^(partially_)?submerged$|^wading$",
+ "change": "(^|_)(gym|locker_room|sportswear|gym_uniform|pajamas|nightgown|sleepwear)$",
+ "looks": "^((light|dark|pale|platinum)_)?(black|brown|blue|green|red|purple|yellow|grey|gray|white|pink|orange|aqua|teal|silver|blonde|turquoise|gold|golden|amber|violet|multicolored|two-tone|gradient)_(hair|eyes)$",
+ "busy": "^(holding(_.+)?|drinking|eating|reading|cooking|writing|playing_.+)$",
+ "armsAway": "^(arms_behind_back|arms_behind_head|arms_crossed|crossed_arms|arms_up|outstretched_arms|hands_in_pockets|hands_on_own_hips|hands_on_hips)$",
+ "tight": "^(portrait|close-up|close_up|upper_body|face_focus|eye_focus|head_only)$",
+ "hat": "(^|_)(hat|cap|beret|beanie|helmet|fedora|bonnet|hood|crown)$",
+ "count": "^(1girl|1boy)$",
+ "names": "^(yae_miko|sakura_miko|ainz_ooal_gown)(_|$)",
+ "astray": {
+  "ainz_ooal_gown": "(overlord)"
+ },
+ "others": "^([2-9]|\\d{2,})\\+?(girls|boys)$|^multiple_(girls|boys)$|^(couple|group|hetero|yuri|yaoi)$",
+ "crowd": "^(crowd|people|multiple_others|crowded)$",
+ "times": [
+  "^(night|night_sky|starry_sky|moonlight|full_moon|midnight)$",
+  "^(sunset|dusk|twilight|golden_hour|evening|orange_sky)$",
+  "^(day|morning|afternoon|noon|blue_sky|sunrise|midday)$"
+ ],
+ "fill": {
+  "girl": {
+   "low": [
+    "black_skirt",
+    "blue_jeans",
+    "black_pants",
+    "white_skirt"
+   ],
+   "top": [
+    "white_shirt",
+    "black_shirt",
+    "white_blouse"
+   ]
+  },
+  "boy": {
+   "low": [
+    "black_pants",
+    "blue_jeans",
+    "grey_pants"
+   ],
+   "top": [
+    "white_shirt",
+    "black_shirt",
+    "grey_shirt"
+   ]
+  }
+ }
+}

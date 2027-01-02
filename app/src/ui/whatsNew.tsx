@@ -7,7 +7,7 @@ import { Sheet } from './say';
 import { Button, T } from './parts';
 
 /** What changed in this version, shown once after an update. A new number here shows it again. */
-export const NEWS = { id: 21, title: 'Forge Heart 1.3.18', lines: [
+export const NEWS = { id: 21, title: 'Forge Heart 1.3.21', lines: [
   'Hires. fix is quick again on graphics cards with little memory. The sharper previews that slowed it down are gone, and finished pictures are as sharp as before.',
   'With several pictures, the phone shows the time left in full.',
   'In the PC app, a model without a picture opens as it should.',

@@ -29,7 +29,7 @@ from lib.addin import (  # noqa: E402
     split_keeping_atoms,
     user_part as _user_part,
 )
-from lib import ages, together  # noqa: E402
+from lib import ages, regions, together  # noqa: E402
 from lib.autogen import LAST_QA, LAST_ROLL, load_characters  # noqa: E402
 from lib.batch_prompts import (  # noqa: E402
     align_hr_batch,
@@ -42,6 +42,7 @@ from lib.batch_prompts import (  # noqa: E402
     serialize_batch_for_unique_prompts,
     stringify_hr_fields,
     sync_hr_from_rolls,
+    drop_networks,
     write_batch_slice,
 )
 from lib.engine import (  # noqa: E402
@@ -1014,6 +1015,10 @@ class Script(scripts.Script):
         ]
 
     def before_process(self, p, *args):
+        if getattr(p, "_inigo_all_prompts", None) and hasattr(p, "batch_index"):
+            # ADetailer calls this again on a copy of the picture it has just finished. A new scene here was never drawn, but it went
+            # into the recent prompts and the Scene box showed it in place of the real one.
+            return
         cfg = _cfg_from_args(*args)
         enabled = _want_enabled(cfg)
         stay = _want_stay(cfg)
@@ -1149,8 +1154,15 @@ class Script(scripts.Script):
         self._align_unique(p, n)
         prompts = kwargs.get("prompts") or getattr(p, "prompts", None)
         write_batch_slice(p, prompts, n)
+        drop_networks(p)
+        try:
+            if self._everyday(*args):
+                regions.prepare(p)
+        except Exception as exc:
+            print(f"[Inigo] own parts not ready yet: {exc!r}")
 
     def process_before_every_sampling(self, p, *args, **kwargs):
+        self._own_parts(p, *args)
         if not getattr(p, "_inigo_all_prompts", None):
             return
         n = getattr(p, "iteration", 0) or 0
@@ -1161,6 +1173,22 @@ class Script(scripts.Script):
                 print(f"[Inigo] hires sampling roll {n}")
         except Exception as exc:
             print(f"[Inigo] process_before_every_sampling failed: {exc!r}")
+
+    @staticmethod
+    def _everyday(*args) -> bool:
+        cfg = _cfg_from_args(*args)
+        return bool(_want_enabled(cfg)) and (cfg.get("mode") or "sfw") == "sfw"
+
+    def _own_parts(self, p, *args):
+        """Two or more named people in an everyday scene each get their own part of the picture (lib/regions.py)."""
+        try:
+            if not self._everyday(*args):
+                return
+            people = regions.apply(p)
+            if people:
+                print(f"[Inigo] {people} people, each in their own part of the picture")
+        except Exception as exc:
+            print(f"[Inigo] own parts skipped: {exc!r}")
 
     def before_hr(self, p, *args):
         if not getattr(p, "_inigo_all_prompts", None):

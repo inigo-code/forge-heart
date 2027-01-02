@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from . import ages, together
+from . import ages, finish, together
 from .extras import (
     HARD_ACTS,
     TEASE_ACTS,
@@ -62,6 +62,7 @@ from .engine import (
     filter_outfit_tags,
     keep_scoped_tag,
     set_outfit_scope,
+    set_own_clothes,
     framing_crops_feet,
     framing_crops_lower,
     infer_scene_contract,
@@ -465,6 +466,18 @@ def _series_already_in_character(name: str, series: str) -> bool:
         if needle in raw:
             return True
     return False
+
+
+def _keep_name(tags: list[str], name: str, off=()) -> list[str]:
+    """A name that reads like clothing (toga_himiko, tohru_(maidragon)) is dropped by the garment rules: put it back.
+    The twin of keepName in the web app."""
+    def same(t) -> str:
+        return str(t or "").replace("\\", "").strip().lower()
+
+    if not name or name.startswith("original") or not tags or any(same(name) in same(t) for t in tags) or same(name) in {same(t) for t in off}:
+        return tags
+    at = next((i for i, t in enumerate(tags) if not re.match(r"^(solo|solo_focus|\d\+?(girl|boy)s?|couple|hetero|yuri|yaoi|multiple_(girls|boys))$", same(t))), len(tags))
+    return [*tags[:at], name, *tags[at:]]
 
 
 def _escape_danbooru_qualifiers(tag: str) -> str:
@@ -1580,6 +1593,8 @@ def build_prompt(
                 place = role_scene_pick["place"]
                 contract = infer_scene_contract(place, subject)
                 plan = plan_scene(place, subject)
+    own = used_default and not pin_outfit and outfit_label in NONE and outfit_scope in ("", "any", "(random)", None)
+    set_own_clothes(split_tags(char.get("default_outfit")) if own else ())
     outfit = pin_outfit or _resolve_outfit(subject, mode, outfit_label, place, char, use_default_outfit and not role_on)
     if story and outfit_label in NONE and story.get("fashionIds") and not used_default and not pin_outfit:
         ids = story.get("fashionIdsMale") if subject == "male" else story.get("fashionIds")
@@ -2690,24 +2705,43 @@ def build_prompt(
     set_outfit_scope("")
     set_costume_role("")
     set_keep_mirrors(False)
+    if char and inc["character"] and not nsfw:
+        out = _keep_name(out, str(char.get("id") or ""), split_tags(always_exclude))
     if extras and inc["character"] and not nsfw and scenario != "suggestive" and requested_scope not in ("nude", "lingerie", "leisure"):
-        picked = (pose_label, arms_label, legs_label, action_label, framing_label, gaze_label, expr_label, always_include)
+        picked = (pose_label, arms_label, legs_label, action_label, framing_label, angle_label, gaze_label, expr_label, always_include)
+        grown = (char is None or ages.adult(char.get("label"), subject)) and all(ages.adult(p.get("label"), g) for p, g in extras)
         out = together.write(
             out,
             together.asked(together_label),
             cast_girls,
             cast_boys,
-            adults=(char is None or ages.adult(char.get("label"), subject)) and all(ages.adult(p.get("label"), g) for p, g in extras),
+            adults=grown,
             keep=[t for label in picked if label and label not in NONE for t in split_tags(label)],
         )
-        named = [p for p in [char, *(p for p, _ in extras)] if p and p.get("id")]
+        named = [(p, g) for p, g in [(char, subject), *extras] if p and p.get("id")]
+        mixed = len(extras) > 1 and cast_girls and cast_boys
         out = together.looks(
             out,
-            [{"id": p["id"], "hair": p.get("hair_color"), "eyes": p.get("eyes"), "outfit": p.get("default_outfit")} for p in named],
+            [{"id": p["id"], "hair": p.get("hair_color"), "eyes": p.get("eyes"), "outfit": p.get("default_outfit"), "woman": bool(mixed and g == "female" and ages.adult(p.get("label"), g))} for p, g in named],
             clothes=use_default_outfit and not role_on and bool(inc.get("outfit", True)),
+            adults=grown,
+            own=bool(own),
             keep=split_tags(always_include),
         )
         neg = together.keep_out(neg, out, cast_girls, cast_boys, keep=split_tags(always_exclude))
+    if not nsfw:
+        picked = (pose_label, arms_label, legs_label, action_label, framing_label, gaze_label, expr_label, outfit_label, setting_key, always_include)
+        out = finish.write(
+            out,
+            people=1 + len(extras),
+            boy=subject == "male",
+            complete=not own and not role_on and not pin_outfit and outfit_label in NONE and requested_scope in ("", "any", "(random)", None) and bool(inc.get("outfit", True)),
+            own=split_tags(char.get("default_outfit")) if own and inc.get("outfit", True) else (),
+            keep=[t for label in picked if label and label not in NONE for t in split_tags(label)],
+            off=split_tags(always_exclude),
+        )
+        neg = finish.keep_out(neg, out, keep=split_tags(always_exclude))
+    set_own_clothes()
     out = [_escape_danbooru_qualifiers(t) for t in out]
     return ", ".join(out), neg
 

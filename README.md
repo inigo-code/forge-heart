@@ -23,7 +23,7 @@ Run the [Forge Neo](https://github.com/Haoming02/sd-webui-forge-classic/tree/neo
 
 ![The Pictures page on the PC, with one picture's settings open beside the others](docs/screenshots/pc-pictures.webp)
 
-**Inigo Prompt** is an extra for when you're out of ideas. Pick a character, a place and clothes, or leave them random, and it adds a scene after your own words. Revealing scenes are kept to characters who are clearly adults, and the helper on the PC checks this before anything is made.
+**Inigo Prompt** is an extra for when you're out of ideas. Pick a character, a place and clothes, or leave them random, and it adds a scene after your own words. With two to four people in an everyday scene, each gets their own part of the picture, so their clothes and hair get mixed up less. Revealing scenes are kept to characters who are clearly adults, and the helper on the PC checks this before anything is made.
 
 ## Set it up
 
